@@ -1,40 +1,63 @@
 # Rampart Prospectus
 
-A web app for Rampart Purchasing's sales team. For each prospect it:
+Prospect research and deal pricing for Rampart Purchasing's sales team.
 
-1. **Researches the company** with Claude (web search and web fetch): headcount, sites, fleet, shipping, current vendors, ownership, leaders and recent news. Every fact comes with a source link and a verbatim quote.
-2. **Checks the sources itself.** The server opens every cited page and looks for the quote, so each fact shows "Quote found on the page", "Close match", "Quote not on the page" or "Page could not be opened". Reps can then mark facts checked or reject them. Rejected facts stop counting.
-3. **Prices the deal** from that client's savings rules: expected savings (with conservative and stretch cases), the client's one-time investment (staff time plus switching costs; Rampart itself charges members nothing) and payback.
-4. **Keeps savings rules per client, with versions.** A rep writes an instruction in plain words ("parcel spend is $240k with UPS; leave uniforms out until June 2027"). Claude drafts the exact edits, the rep checks a before/after table, and saving creates a new numbered version that stores the instruction, who made it and when. Any version can be put back in use. Rules can also be edited, imported or downloaded as a JSON file.
-5. **Builds the integration workflow** (phases, owners, stakeholders, risks, first email) and a **proposal** to copy or download as Markdown.
+```mermaid
+flowchart LR
+    A["Add a prospect"] --> B["Research<br/>Claude searches the web"]
+    B --> C["Check sources<br/>every quote found on its page"]
+    C --> D["Price the deal<br/>savings · investment · payback"]
+    R[("Client's savings rules<br/>versioned")] --> D
+    D --> E["Workflow + proposal<br/>ready to send"]
+```
 
-The numbers are calculated in code from the rules ([public/shared.js](public/shared.js)), never by the model, so every figure can be traced to a rule.
+## What it does
+
+- **Researches** headcount, sites, fleet, vendors, leaders and news. Every fact has a source link and a quote.
+- **Checks** each source page for the quote. Reps mark facts checked or reject them.
+- **Prices** the deal from the client's savings rules. The numbers are calculated in code, never by the AI.
+- **Updates rules** from plain words ("parcel spend is $240k with UPS"). You approve the edits, and each change is saved as a new version.
+- **Drafts** the integration workflow, a first email and a proposal.
 
 ## Run it
 
-Requires Node.js 22.13 or later (it uses the built-in `node:sqlite`).
+Needs Node.js 22.13 or later.
 
 ```bash
 npm install
-cp .env.example .env     # then fill it in
-npm start                # http://localhost:3000
+cp .env.example .env   # add your ANTHROPIC_API_KEY
+npm start              # open http://localhost:3000
 ```
 
-Credentials for Claude: `ant auth login` (browser sign-in to a Claude Console account), or set `ANTHROPIC_API_KEY` in `.env`.
+## Share it with the team
 
-With `APP_PASSWORD` empty the app has no sign-in and only listens on this computer. To share it with the team, set `APP_PASSWORD` (everyone), optionally `ADMIN_PASSWORD` (may also change the team rulebook), and a long random `SESSION_SECRET`, then host it behind HTTPS (set `TRUST_PROXY=1` behind a reverse proxy). Data lives in one SQLite file, `data/deal-desk.db` by default: back it up.
+Without a password, the app only opens on your own computer. To share it, set these in `.env` and host it behind HTTPS:
 
-## Costs
+| Setting | What it does |
+|---|---|
+| `APP_PASSWORD` | Turns on sign-in for everyone |
+| `ADMIN_PASSWORD` | Also lets that person change Settings and the team rulebook |
+| `SESSION_SECRET` | A long random string, so sign-ins survive restarts |
+| `TRUST_PROXY=1` | Set this when a reverse proxy handles HTTPS |
 
-The **Settings** page (admins only) chooses the Claude model for due diligence and the one for workflows and rule drafts, and caps the web searches and page fetches one research run may use (by default Claude Sonnet 5.5, 15 searches and 12 fetches). The caps hold across the whole run, including when a long run pauses and continues. The page lists only models that support everything the app sends ([lib/models.js](lib/models.js)) and marks those your API key cannot use. Until settings are saved, `CLAUDE_MODEL` (if set) is used for everything. With the defaults, expect one to two dollars per research run; each run shows its model, searches, tokens and approximate cost on the Due diligence tab; the token and search counts of each run are stored with it. Workflows and rule drafts are single calls without search, costing cents. Requests use server-side refusal fallback (`fallbacks: "default"`): if the model declines on policy grounds, the API retries on its default fallback model.
+All data lives in one file, `data/deal-desk.db`. Back it up.
 
-## Files
+## Cost
 
-- [server.js](server.js): HTTP API and static files
-- [lib/claude.js](lib/claude.js): Claude calls (research, workflow, rule drafts) and the research caps
-- [lib/models.js](lib/models.js): the Claude models the app can use, with prices and default limits
-- [lib/verify.js](lib/verify.js): opens cited pages and checks quotes; refuses private network addresses
-- [lib/db.js](lib/db.js): SQLite schema and queries
-- [lib/jobs.js](lib/jobs.js): background jobs for long research runs
-- [lib/auth.js](lib/auth.js): shared-password sign-in
-- [public/](public/): the browser app; `shared.js` is used by both server and browser
+| Action | Typical cost (Claude Sonnet 5.5) |
+|---|---|
+| Research one prospect | $1–2 |
+| Workflow or rule draft | A few cents |
+
+Admins pick the Claude model and cap web searches per run on the **Settings** page. Each research run shows what it actually cost.
+
+## Code map
+
+| File | Role |
+|---|---|
+| [server.js](server.js) | Web server and API |
+| [lib/claude.js](lib/claude.js) | Claude calls and research caps |
+| [lib/models.js](lib/models.js) | Models the app can use, with prices |
+| [lib/verify.js](lib/verify.js) | Checks quotes against source pages |
+| [lib/db.js](lib/db.js) | Database (SQLite) |
+| [public/](public/) | The browser app |
