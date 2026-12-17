@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rampart deal desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<section id="login" class="login" hidden>
+<div class="login-copy">
+<img class="logo" src="/brand/logo-cream.png" alt="Rampart Purchasing" width="254" height="60">
+<span class="eb">Sales team</span>
+<h1>Deal desk</h1>
+<p class="sub">Research the prospect, check every source, and price the deal from the client's own savings rules.</p>
+</div>
+<form id="loginf" class="login-card">
+<h2>Sign in</h2>
+<label for="l-name">Your name</label><input id="l-name" autocomplete="name" required>
+<label for="l-pass">Team password</label><input id="l-pass" type="password" autocomplete="current-password" required>
+<button class="go" type="submit"><span>Sign in</span><span class="tile" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span></button>
+<p class="err" id="l-err" role="alert"></p>
+</form>
+</section>
+
+<div id="shell" hidden>
+<header class="top">
+<a class="brand" href="#"><img src="/brand/logo-ink.png" alt="Rampart Purchasing" width="119" height="28"><span>Deal desk</span></a>
+<a class="navlink" href="#settings" id="nav-set">Settings</a>
+<span class="who" id="who"></span><button class="q" id="logout">Sign out</button>
+</header>
+<div class="app">
+<aside>
+<form id="newf" autocomplete="off">
+<h2>New prospect</h2>
+<label for="n-name">Company name</label><input id="n-name" required>
+<label for="n-web">Website (optional, helps the search)</label><input id="n-web" placeholder="example.com" inputmode="url">
+<button class="go" type="submit" id="n-go"><span>Add prospect</span><span class="tile" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span></button>
+</form>
+<div class="find">
+<label for="q">Find a prospect</label><input id="q" type="search">
+<ul id="clist"><li class="note">Loading prospects…</li></ul>
+</div>
+<p class="fine">Free for members, funded by vendors.<br>© 2026 Rampart Purchasing</p>
+</aside>
+
+<main>
+<section id="empty" class="empty">
+<div class="band">
+<span class="eb">Rampart deal desk</span>
+<h1>Research a prospect, then price the deal</h1>
+<p class="sub">Add a company on the left. Every fact comes with a source, and every number comes from that client's own savings rules.</p>
+</div>
+<span class="eb sec-eb">How the desk works</span>
+<ol class="steps">
+<li><b>Research</b>Search the web for facts, each with its source link and a quote, then open every source page to confirm the quote is really there.</li>
+<li><b>Price</b>Estimate savings, the client's one-time investment and payback, using that client's own savings rules.</li>
+<li><b>Adjust the rules</b>Change those rules by writing an instruction in plain words, and keep every version.</li>
+<li><b>Propose</b>Draft the integration workflow and a proposal you can send.</li>
+</ol>
+<div class="pitch">
+<b>$0</b>
+<p>Rampart's fee to members. Vendors pay a small admin fee on what members buy, so the client's only cost is staff time and switching.</p>
+</div>
+</section>
+
+<section id="ws" hidden>
+<div class="band">
+<span class="eb">Prospect</span>
+<h1 id="w-name"></h1>
+<p class="meta" id="w-meta"></p>
+<div class="figs" id="w-figs"></div>
+</div>
+<div class="tabs" role="tablist" aria-label="Prospect workspace">
+<button role="tab" data-tab="dd" aria-selected="true">Due diligence</button>
+<button role="tab" data-tab="money" aria-selected="false">Savings and investment</button>
+<button role="tab" data-tab="wf" aria-selected="false">Integration workflow</button>
+<button role="tab" data-tab="rules" aria-selected="false">Savings rules</button>
+<button role="tab" data-tab="prop" aria-selected="false">Proposal</button>
+</div>
+
+<div class="tab on" id="t-dd">
+<div class="btns"><button class="go" id="dd-run"><span>Run due diligence</span><span class="tile" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span></button><button id="dd-stop" hidden>Stop</button><span class="status" id="dd-status"></span></div>
+<div class="log" id="dd-log" hidden></div>
+<p class="note"><span id="dd-limits"></span> Only the company name and website are sent to web search. A fact counts toward the numbers unless you reject it.</p>
+<div id="dd-out"></div>
+</div>
+
+<div class="tab" id="t-money"><div id="m-out"></div></div>
+
+<div class="tab" id="t-wf">
+<div class="btns"><button class="go" id="wf-run"><span>Build workflow</span><span class="tile" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span></button><button id="wf-stop" hidden>Stop</button><span class="status" id="wf-status"></span></div>
+<p class="note"><span id="wf-limits"></span> Built from the facts you haven't rejected, the categories in scope and the rules version in use. No web search.</p>
+<div id="wf-out"></div>
+</div>
+
+<div class="tab" id="t-rules">
+<div class="split">
+<div>
+<h2>Change this client's rules</h2>
+<p class="note">Write what you learned, in plain words. Claude drafts the exact edits; you check them before a new version is saved for this client only.</p>
+<label for="r-instr">Instruction</label>
+<textarea id="r-instr" placeholder="They told us parcel spend is $240k a year with UPS. Their uniform contract runs to June 2027, so leave uniforms out for now. Use 20% on packaging and $75 an hour for their staff."></textarea>
+<div class="btns"><button class="go" id="r-apply"><span>Draft the change</span><span class="tile" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span></button><span class="status" id="r-status"></span></div>
+<div id="r-pending"></div>
+<h3>Version history</h3>
+<div id="r-hist"></div>
+</div>
+<div>
+<h2 id="r-title">Rules in use</h2>
+<div id="r-view"></div>
+<details><summary>Edit as a file (JSON)</summary>
+<p class="note">Edit directly, import a rules file, or download this version. Saving creates a new version.</p>
+<textarea id="r-json" class="code" spellcheck="false" aria-label="Rules JSON"></textarea>
+<div class="btns"><button id="r-json-save">Save as new version</button><button id="r-export">Download rules file</button><button id="r-rebase" class="q">New version from team rulebook</button></div>
+<label for="r-import">Import a rules file as a new version</label><input type="file" id="r-import" accept=".json,application/json">
+</details>
+<details id="base-d"><summary>Team rulebook, the starting point for new prospects</summary>
+<p class="note" id="b-who"></p>
+<div id="b-view"></div>
+<div id="b-edit">
+<label for="b-instr">Instruction for the team rulebook</label>
+<textarea id="b-instr" placeholder="Raise the hourly rate to $65. Add a note that propane savings only apply where the client owns its tanks."></textarea>
+<div class="btns"><button id="b-apply">Draft the change</button><button id="b-export">Download team rulebook</button><span class="status" id="b-status"></span></div>
+<div id="b-pending"></div>
+<label for="b-import">Replace the team rulebook from a file</label><input type="file" id="b-import" accept=".json,application/json">
+</div>
+<div id="b-hist"></div>
+</details>
+</div>
+</div>
+</div>
+
+<div class="tab" id="t-prop">
+<div class="btns"><button class="go" id="p-copy"><span>Copy proposal</span><span class="tile" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span></button><button id="p-dl">Download as Markdown</button></div>
+<pre id="p-out"></pre>
+</div>
+
+<details class="danger"><summary>Delete this prospect</summary><p class="note">Removes its research, workflow and every rules version for everyone.</p><button id="del">Delete prospect</button></details>
+</section>
+
+<section id="settings" hidden>
+<div class="band">
+<span class="eb">Settings</span>
+<h1>Claude and research limits</h1>
+<p class="sub">Choose which Claude model does the work and how much web research one due diligence run may use. Changes apply to everyone, from the next run.</p>
+</div>
+<form id="setf" class="setf" autocomplete="off">
+<div class="set-grid">
+<div>
+<h2>Models</h2>
+<label for="s-rm">Due diligence research</label><select id="s-rm"></select><p class="note" id="s-rm-note"></p>
+<label for="s-wm">Workflows and rule drafts</label><select id="s-wm"></select><p class="note" id="s-wm-note"></p>
+</div>
+<div>
+<h2>Research limits</h2>
+<label for="s-ms">Web searches per run</label><input id="s-ms" type="number" step="1" inputmode="numeric" required><p class="note" id="s-ms-note"></p>
+<label for="s-mf">Page fetches per run</label><input id="s-mf" type="number" step="1" inputmode="numeric" required><p class="note" id="s-mf-note"></p>
+</div>
+</div>
+<div class="btns"><button class="go" type="submit" id="s-save"><span>Save settings</span><span class="tile" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span></button><span class="status" id="s-status" role="status"></span></div>
+<p class="note" id="s-who"></p>
+</form>
+<h3>Models and prices</h3>
+<p class="note">US dollars per million tokens on the Claude API. Claude's thinking is billed as output. Each web search also costs 1¢; page fetches cost only the tokens of the page text.</p>
+<div id="s-prices"></div>
+</section>
+</main>
+</div>
+</div>
+<div id="toast" role="status"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
