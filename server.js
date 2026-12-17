@@ -2,9 +2,10 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as store from './lib/db.js';
-import { runDueDiligence, buildWorkflow, draftRuleChange, availableModelIds } from './lib/claude.js';
+import { runDueDiligence, buildWorkflow, draftRuleChange, findRelations, availableModelIds } from './lib/claude.js';
 import { MODELS, LIMITS, SEARCH_FEE, findModel } from './lib/models.js';
 import { verifyFacts } from './lib/verify.js';
+import { loadKnowledge } from './lib/knowledge.js';
 import { startJob, view, getJob, clientJobs, cancelJob } from './lib/jobs.js';
 import { authEnabled, currentUser, login, logout, requireUser, requireAdmin } from './lib/auth.js';
 import { applyOps, validRules, calc } from './public/shared.js';
@@ -92,7 +93,7 @@ api.post('/clients/:id/workflow', (req, res) => {
   const job = startJob({
     kind: 'wf', clientId: req.params.id, user: req.user.name,
     run: async ({ signal, progress }) => {
-      progress('Planning the integration…');
+      progress('Planning the approach and the integration, using the Rampart knowledge base…');
       const K = calc(v.rules, data.dd);
       const result = await metered({ kind: 'workflow', req, clientId: data.client.id, clientName: data.client.name, signal }, (usage) =>
         buildWorkflow({ client: data.client, rules: v.rules, dd: data.dd, K, model: store.getSettings().writingModel, signal, usage }));
@@ -159,6 +160,40 @@ api.post('/settings', requireAdmin, (req, res) => {
   if (!Number.isInteger(ms) || ms < L.searches.min || ms > L.searches.max) return res.status(400).json({ error: `Web searches per run must be a whole number from ${L.searches.min} to ${L.searches.max}.` });
   if (!Number.isInteger(mf) || mf < L.fetches.min || mf > L.fetches.max) return res.status(400).json({ error: `Page fetches per run must be a whole number from ${L.fetches.min} to ${L.fetches.max}.` });
   res.json(store.saveSettings({ researchModel: b.researchModel, writingModel: b.writingModel, maxSearches: ms, maxFetches: mf }, req.user.name));
+});
+
+// Relations between prospects. Never looked for automatically: a rep asks for a
+// check on one prospect, which compares it with every other prospect in the database.
+const checking = new Set();
+api.post('/clients/:id/relations/check', wrap(async (req, res) => {
+  const data = need(req, res); if (!data) return;
+  const profiles = store.relationProfiles();
+  const target = profiles.find((p) => p.id === req.params.id), others = profiles.filter((p) => p.id !== req.params.id);
+  if (!others.length) return res.status(400).json({ error: 'Add another prospect first: there is nothing to compare with yet.' });
+  if (checking.has(target.id)) return res.status(409).json({ error: 'A check on this prospect is already running.' });
+  checking.add(target.id);
+  try {
+    const out = await metered({ kind: 'relations', req, clientId: target.id, clientName: target.name }, (usage) =>
+      findRelations({ target, others, model: store.getSettings().writingModel, usage }));
+    const { added, known } = store.addRelations(out.links, req.user.name);
+    store.saveRelationCheck(target.id, { user: req.user.name, compared: others.length, found: added, known });
+    res.json({ compared: others.length, found: out.links.length, added, known, notes: out.notes });
+  } finally { checking.delete(target.id); }
+}));
+api.get('/relations', (req, res) => res.json(store.relationGraph()));
+api.post('/relations/:rid', (req, res) => {
+  const status = String((req.body || {}).status || '');
+  if (!['suggested', 'confirmed', 'dismissed'].includes(status)) return res.status(400).json({ error: 'Unknown status.' });
+  if (!store.setRelationStatus(Number(req.params.rid), status, req.user.name)) return res.status(404).json({ error: 'No such link.' });
+  res.json({ ok: true });
+});
+
+// Rampart knowledge base: the file Claude uses as its source on Rampart when it
+// plans how to approach a prospect. Read again whenever the file changes.
+api.get('/knowledge', (req, res) => {
+  const kb = loadKnowledge();
+  if (!kb) return res.status(404).json({ error: 'The knowledge base file is missing (knowledge/rampart.md).' });
+  res.json(kb);
 });
 
 // API cost log: every Claude call with its approximate cost, newest first

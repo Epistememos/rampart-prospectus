@@ -16,6 +16,7 @@
 <span class="eb">Sales team</span>
 <h1>Deal desk</h1>
 <p class="sub">Research the prospect, check every source, and price the deal from the client's own savings rules.</p>
+<p class="login-art"><i>The Death of General Mercer at the Battle of Princeton, January 3, 1777</i>. John Trumbull, c. 1789–1831. Yale University Art Gallery.</p>
 </div>
 <form id="loginf" class="login-card">
 <h2>Sign in</h2>
@@ -28,9 +29,14 @@
 
 <div id="shell" hidden>
 <header class="top">
-<a class="brand" href="#"><img src="/brand/logo-ink.png" alt="Rampart Purchasing" width="119" height="28"><span>Deal desk</span></a>
+<a class="brand" href="#prospects"><img src="/brand/logo-ink.png" alt="Rampart Purchasing" width="119" height="28"><span>Deal desk</span></a>
+<nav class="mainnav" aria-label="Main">
+<a class="navlink" href="#prospects" id="nav-pros">Prospects</a>
+<a class="navlink" href="#graph" id="nav-graph">Relationships</a>
+<a class="navlink" href="#kb" id="nav-kb">Rampart knowledge</a>
 <a class="navlink" href="#costs" id="nav-costs">API costs</a>
 <a class="navlink" href="#settings" id="nav-set">Settings</a>
+</nav>
 <span class="who" id="who"></span><button class="q" id="logout">Sign out</button>
 </header>
 <div class="app">
@@ -50,7 +56,11 @@
 
 <main>
 <section id="empty" class="empty">
-<div class="band">
+<div class="band art">
+<figure class="plate">
+<img src="/art/princeton.jpg" srcset="/art/princeton-800.jpg 800w, /art/princeton.jpg 1600w" sizes="(max-width: 1100px) 92vw, 40vw" width="1600" height="1069" alt="John Trumbull's painting of the Battle of Princeton: Washington, on horseback, rallies American troops around the fallen General Mercer.">
+<figcaption><i>The Death of General Mercer at the Battle of Princeton, January 3, 1777</i>. John Trumbull, c. 1789–1831. Yale University Art Gallery.</figcaption>
+</figure>
 <span class="eb">Rampart deal desk</span>
 <h1>Research a prospect, then price the deal</h1>
 <p class="sub">Add a company on the left. Every fact comes with a source, and every number comes from that client's own savings rules.</p>
@@ -60,7 +70,7 @@
 <li><b>Research</b>Search the web for facts, each with its source link and a quote, then open every source page to confirm the quote is really there.</li>
 <li><b>Price</b>Estimate savings, the client's one-time investment and payback, using that client's own savings rules.</li>
 <li><b>Adjust the rules</b>Change those rules by writing an instruction in plain words, and keep every version.</li>
-<li><b>Propose</b>Draft the integration workflow and a proposal you can send.</li>
+<li><b>Approach</b>Plan how to approach the prospect from the Rampart knowledge base, citing each source, then the integration workflow and a proposal you can send.</li>
 </ol>
 <div class="pitch">
 <b>$0</b>
@@ -78,9 +88,10 @@
 <div class="tabs" role="tablist" aria-label="Prospect workspace">
 <button role="tab" data-tab="dd" aria-selected="true">Due diligence</button>
 <button role="tab" data-tab="money" aria-selected="false">Savings and investment</button>
-<button role="tab" data-tab="wf" aria-selected="false">Integration workflow</button>
+<button role="tab" data-tab="wf" aria-selected="false">Approach and workflow</button>
 <button role="tab" data-tab="rules" aria-selected="false">Savings rules</button>
 <button role="tab" data-tab="prop" aria-selected="false">Proposal</button>
+<button role="tab" data-tab="rel" aria-selected="false">Relations</button>
 </div>
 
 <div class="tab on" id="t-dd">
@@ -93,8 +104,8 @@
 <div class="tab" id="t-money"><div id="m-out"></div></div>
 
 <div class="tab" id="t-wf">
-<div class="btns"><button class="go" id="wf-run"><span>Build workflow</span><span class="tile" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span></button><button id="wf-stop" hidden>Stop</button><span class="status" id="wf-status"></span></div>
-<p class="note"><span id="wf-limits"></span> Built from the facts you haven't rejected, the categories in scope and the rules version in use. No web search.</p>
+<div class="btns"><button class="go" id="wf-run"><span>Build approach and workflow</span><span class="tile" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span></button><button id="wf-stop" hidden>Stop</button><span class="status" id="wf-status"></span></div>
+<p class="note"><span id="wf-limits"></span> Built from the facts you haven't rejected, the categories in scope, the rules version in use and the <a href="#kb">Rampart knowledge base</a>. No web search.</p>
 <div id="wf-out"></div>
 </div>
 
@@ -140,7 +151,49 @@
 <pre id="p-out"></pre>
 </div>
 
+<div class="tab" id="t-rel">
+<div class="btns"><button class="go" id="rel-run"><span>Check our database for relations</span><span class="tile" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span></button><a class="navlink" id="rel-graph" href="#graph">View in the relationship graph</a><span class="status" id="rel-status" role="status"></span></div>
+<p class="note" id="rel-note"></p>
+<div id="rel-out"></div>
+</div>
+
 <details class="danger"><summary>Delete this prospect</summary><p class="note">Removes its research, workflow and every rules version for everyone.</p><button id="del">Delete prospect</button></details>
+</section>
+
+<section id="graph" hidden>
+<div class="band">
+<span class="eb">Relationships</span>
+<h1>How our prospects are linked</h1>
+<p class="sub">Every prospect in our database, and the direct links found between them: ownership, shared owners and leaders, supply, partnerships and mergers. Links are only looked for when someone checks a prospect from its Relations tab.</p>
+<div class="figs" id="g-figs"></div>
+</div>
+<div class="g-bar">
+<div class="g-legend" id="g-legend"></div>
+<label class="g-toggle"><input type="checkbox" id="g-sugg" checked> Show suggested links</label>
+</div>
+<div class="g-wrap">
+<div class="g-stage"><canvas id="g-canvas" aria-label="3D graph of prospects and the links between them. The same links are listed in the panel beside it." tabindex="0"></canvas><p class="g-hint">Drag to turn · scroll to zoom · click a link or a prospect</p></div>
+<div class="g-panel" id="g-panel"></div>
+</div>
+</section>
+
+<section id="kb" hidden>
+<div class="band art">
+<figure class="plate">
+<img src="/art/princeton.jpg" srcset="/art/princeton-800.jpg 800w, /art/princeton.jpg 1600w" sizes="(max-width: 1100px) 92vw, 40vw" width="1600" height="1069" alt="John Trumbull's painting of the Battle of Princeton: Washington, on horseback, rallies American troops around the fallen General Mercer.">
+<figcaption><i>The Death of General Mercer at the Battle of Princeton, January 3, 1777</i>. John Trumbull, c. 1789–1831. Yale University Art Gallery.</figcaption>
+</figure>
+<span class="eb">Rampart knowledge</span>
+<h1 id="k-title">Rampart knowledge</h1>
+<p class="sub" id="k-sub"></p>
+<p class="art-why">Why this painting: at Princeton in 1777, Washington rode to the front to rally a line that was breaking, and scattered units, holding together, won the day. Rampart rests on the same idea. On its own, a business pays what it is quoted; together, members set the terms.</p>
+<div class="figs" id="k-figs"></div>
+</div>
+<p class="note" id="k-note"></p>
+<div class="kb">
+<nav class="kb-toc" id="k-toc" aria-label="Sections"></nav>
+<article class="kb-doc" id="k-doc"><p class="note">Loading…</p></article>
+</div>
 </section>
 
 <section id="costs" hidden>

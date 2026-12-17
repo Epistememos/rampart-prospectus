@@ -39,12 +39,16 @@ main li{margin:6px 0}
 /* ---------- top bar ---------- */
 header.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:20px;height:var(--top);padding:0 var(--px);background:var(--bone);border-bottom:1px solid var(--rule)}
 .brand{display:flex;align-items:center;gap:16px;margin-right:auto;text-decoration:none;color:var(--t1)}
+.brand,.brand img{flex:none}
 .brand img{height:28px;width:auto}
 .brand span{padding-left:16px;border-left:1px solid var(--line2);font-weight:500;color:var(--t2);line-height:28px}
 .who{color:var(--t2);font-size:15px}
 .navlink{padding:6px 0;border-bottom:1px solid transparent;color:var(--t1);text-decoration:none;font-size:16px;transition:border-color .15s ease}
 .navlink:hover,.navlink[aria-current=page]{border-color:var(--g)}
 .navlink[aria-current=page]{font-weight:500}
+.mainnav{display:flex;align-items:center;gap:24px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.mainnav .navlink{flex:none}
+header.top .who,#logout{flex:none;white-space:nowrap}
 
 /* ---------- layout ---------- */
 .app{display:grid;grid-template-columns:320px minmax(0,1fr);min-height:calc(100% - var(--top))}
@@ -54,6 +58,9 @@ aside h2{font-size:24px;line-height:32px;letter-spacing:-.01em;margin:0}
 .find label{margin-top:0}
 .fine{margin:auto 0 0;padding-top:32px;font-size:13px;line-height:20px;color:var(--t3)}
 main{padding:0 var(--px) 80px}
+/* Only the Prospects tab has the sidebar; the other pages use the full width. */
+.app.wide{grid-template-columns:minmax(0,1fr)}
+.app.wide>aside{display:none}
 
 /* ---------- green band (the site's hero) ---------- */
 .band{position:relative;background:var(--g);color:#fafafa;margin:0 calc(-1 * var(--px));padding:72px var(--px) 56px}
@@ -63,6 +70,13 @@ main{padding:0 var(--px) 80px}
 .band .meta{margin-top:14px;font-size:15px;color:rgba(250,250,250,.78)}
 .band a{color:#fafafa;text-decoration-color:rgba(250,250,250,.4)}
 .band a:hover{text-decoration-color:#fafafa}
+/* A hero with the Princeton painting as a framed plate beside the text. */
+.band.art{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,40%);column-gap:56px;align-items:start}
+.band.art>:not(.plate){grid-column:1}
+.plate{grid-column:2;grid-row:1 / span 8;margin:0;padding:8px;border:1px solid rgba(250,250,250,.45);background:rgba(0,0,0,.14);box-shadow:inset 0 0 0 3px rgba(40,64,65,.9),6px 6px 0 rgba(0,0,0,.2)}
+.plate img{display:block;width:100%;height:auto}
+.plate figcaption{margin:10px 2px 2px;font-size:13px;line-height:19px;color:rgba(250,250,250,.72)}
+.art-why{margin-top:16px;font-size:15px;line-height:24px;color:rgba(250,250,250,.78);max-width:34rem;padding-left:14px;border-left:2px solid rgba(250,250,250,.3)}
 .band :focus-visible{outline-color:#fafafa}
 
 /* ---------- figures ---------- */
@@ -95,6 +109,9 @@ button.go>*{position:relative}
 .tile svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;transition:transform .16s var(--ease)}
 button.go:hover:not(:disabled) .tile svg{transform:translateX(2px)}
 .btns{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:20px 0 12px}
+.btns.flat{margin:0}
+.lede{font-size:17px;line-height:26px}
+h3.flush{margin-top:0}
 #newf .go{width:100%;margin-top:20px}
 
 /* ---------- forms ---------- */
@@ -184,6 +201,117 @@ small.chg{color:var(--warn);font-weight:500}
 .why.flash{animation:flash 1.4s var(--ease)}
 @keyframes flash{0%{box-shadow:0 0 0 3px var(--g),var(--sh)}100%{box-shadow:var(--sh)}}
 
+/* ---------- approach: sourced sales plan ---------- */
+.appr{background:var(--card);border:1px solid var(--t1);border-radius:2px;box-shadow:inset 0 0 0 3px var(--card),inset 0 0 0 4px var(--t1),var(--shd);padding:32px 36px;margin:8px 0 40px}
+.appr .eb{margin-bottom:12px}
+.appr .angle{font-size:21px;line-height:31px;letter-spacing:-.01em;max-width:62ch;margin:0 0 16px}
+.appr h3{margin-top:28px}
+.ap-list{padding-left:20px;margin:0}
+.ap-list li{margin:0 0 14px;line-height:24px}
+.ap-obj{margin:0}
+.ap-obj dt{font-weight:500;margin-top:16px}
+.ap-obj dd{margin:4px 0 0;color:var(--t2);line-height:24px}
+.srcs{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:6px}
+.src{display:inline-flex;align-items:center;min-height:0;padding:1px 8px;border-radius:var(--r);border:1px solid var(--line2);background:var(--card);font:500 12.5px/20px var(--font);color:var(--t2);text-decoration:none;cursor:pointer}
+.src:hover{border-color:var(--g);color:var(--g)}
+.src.src-kb{background:var(--g-wash);border-color:transparent;color:var(--g-dk)}
+.src.src-kb::before{content:"";width:6px;height:6px;border-radius:1px;background:var(--g);margin-right:6px}
+.src.src-kb:hover{background:var(--g-tint)}
+.wf-h{margin-top:8px}
+tr.flash td{animation:rowflash 1.6s var(--ease)}
+@keyframes rowflash{0%{background:var(--g-tint)}100%{background:transparent}}
+
+/* ---------- Rampart knowledge base ---------- */
+#k-note{max-width:none;margin:24px 0 28px}
+#k-note code,.kb-hd code{font:13px/20px var(--mono);background:var(--bone);border-radius:var(--r);padding:1px 6px;color:var(--t2)}
+.kb{display:grid;grid-template-columns:minmax(200px,250px) minmax(0,1fr);gap:48px;align-items:start}
+.kb-toc{position:sticky;top:calc(var(--top) + 16px);max-height:calc(100vh - var(--top) - 32px);overflow:auto;padding-right:8px;font-size:14px;line-height:20px}
+.kb-toc ol{list-style:none;margin:0;padding:0}
+.kb-toc li{margin:0}
+.kb-toc a{display:block;padding:5px 10px;border-left:2px solid var(--line);color:var(--t2);text-decoration:none}
+.kb-toc li.k-cat a,.kb-toc li.k-ind a{padding-left:22px;color:var(--t3)}
+.kb-toc a:hover{color:var(--t1);border-color:var(--line2)}
+.kb-toc a[aria-current=true]{border-color:var(--g);color:var(--g);font-weight:500}
+.kb-sec{background:var(--card);border:1px solid var(--line);border-radius:var(--rc);box-shadow:var(--sh);padding:28px 32px;margin:0 0 24px;scroll-margin-top:calc(var(--top) + 16px)}
+.kb-sec.flash{animation:flash 1.4s var(--ease)}
+.kb-hd{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px}
+.kb-hd h2{margin:0;font-size:26px;line-height:34px}
+.kb-sec h3{font-size:18px;margin:24px 0 8px}
+.kb-sec p,.kb-sec li{max-width:80ch}
+.kb-sec ul,.kb-sec ol{padding-left:20px;margin:8px 0 12px}
+.kb-sec li{margin:6px 0;line-height:24px}
+.kb-sec .tbl{overflow-x:auto;margin:12px 0}
+.kb-sec table{box-shadow:none;margin:0;font-size:14px;line-height:20px}
+.kb-sec td,.kb-sec th{padding:10px 14px}
+.kbref{font-weight:500}
+
+/* ---------- relations between prospects ---------- */
+.rdot{display:inline-block;flex:none;width:10px;height:10px;border-radius:50%;background:#b8c2c0;box-shadow:0 0 0 2px var(--card),0 0 0 3px var(--line2);margin-right:8px;vertical-align:0}
+/* Same colours as REL in shared.js. */
+.rdot[data-t=owns]{background:#f2c66d}
+.rdot[data-t=same_owner]{background:#e59bc4}
+.rdot[data-t=shared_people]{background:#7cd4b8}
+.rdot[data-t=supplies]{background:#f0956a}
+.rdot[data-t=partner]{background:#8fb3f2}
+.rdot[data-t=merger]{background:#c9a3f2}
+.rdot[data-t=other]{background:#b8c2c0}
+.rel{background:var(--card);border:1px solid var(--line);border-radius:var(--rc);box-shadow:var(--sh);padding:20px 24px;margin:0 0 16px}
+.rel.dis{background:transparent;box-shadow:none;opacity:.75}
+.rel-hd{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
+.rel-hd .rel-t{font-size:13px;font-weight:500;color:var(--t2);letter-spacing:.01em}
+.rel-s{font-size:19px;line-height:27px;font-weight:500;letter-spacing:-.01em;margin:6px 0 4px;max-width:none}
+.rel-s a{color:var(--g)}
+.rel-ev{list-style:none;padding:0;margin:10px 0 0}
+.rel-ev li{margin:6px 0;font-size:14px;line-height:21px}
+.rel .btns{margin:14px 0 0}
+.rel .btns button{min-height:36px;padding:6px 14px;font-size:14px}
+.rel-meta{font-size:13px;color:var(--t3);margin-top:8px}
+#rel-graph{font-size:15px}
+
+/* ---------- relationship graph (dark, after Obsidian's graph view) ---------- */
+/* A shorter hero here, so the graph shows without scrolling. */
+#graph .band{padding:44px var(--px) 36px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 48px;align-items:end}
+#graph .band h1{font-size:44px;line-height:50px}
+#graph .band .sub{margin-top:12px;font-size:16px;line-height:25px;max-width:40rem}
+#graph .band .figs{margin:0;grid-column:2;grid-row:1 / span 3;grid-template-columns:repeat(4,auto)}
+#graph .band .fig b{font-size:36px;line-height:40px}
+.g-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 24px;margin:24px 0 12px}
+.g-legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--t2)}
+.g-legend span{white-space:nowrap}
+.g-legend .hollow{display:inline-block;width:10px;height:10px;border-radius:50%;border:1.5px solid var(--t2);margin-right:8px}
+.g-legend .dash{display:inline-block;width:18px;border-top:2px dashed var(--t3);margin-right:8px;vertical-align:3px}
+.g-toggle{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:500;color:var(--t2);cursor:pointer}
+.g-toggle input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--g)}
+.g-wrap{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:0;border-radius:var(--rc);overflow:hidden;box-shadow:0 1px 2px rgba(20,22,17,.12),0 12px 32px rgba(20,22,17,.12);background:#0f1a1b}
+.g-stage{position:relative;min-height:620px}
+#g-canvas{display:block;width:100%;height:clamp(560px,calc(100vh - 300px),860px);cursor:grab;touch-action:none;outline:none}
+#g-canvas:focus-visible{box-shadow:inset 0 0 0 2px #7cd4b8}
+.g-hint{position:absolute;left:20px;bottom:14px;margin:0;font-size:13px;color:rgba(243,239,230,.55);pointer-events:none}
+.g-panel{background:#152425;color:#e9e5da;border-left:1px solid rgba(243,239,230,.08);padding:24px;overflow:auto;max-height:clamp(560px,calc(100vh - 300px),860px);font-size:15px;line-height:23px}
+.g-panel h2{color:#f3efe6;font-size:22px;line-height:29px;margin:0 0 6px}
+.g-panel h3{color:#f3efe6;font-size:15px;line-height:22px;margin:22px 0 8px;letter-spacing:0}
+.g-panel p{margin:6px 0}
+.g-panel a{color:#9fe0cb;text-decoration-color:rgba(159,224,203,.4)}
+.g-panel .eb{color:rgba(243,239,230,.6);margin-bottom:8px;font-size:13px}
+.g-panel .note,.g-panel .rel-meta{color:rgba(243,239,230,.6)}
+.g-panel .chip{border-color:rgba(243,239,230,.2);color:#e9e5da}
+.g-panel .chip.ok{background:rgba(124,212,184,.16);color:#9fe0cb}
+.g-panel .chip.warn{background:rgba(240,149,106,.16);color:#f5b593}
+.g-panel .cite{color:rgba(243,239,230,.8)}
+.g-panel button{min-height:36px;padding:6px 14px;font-size:14px;background:transparent;color:#f3efe6;border-color:rgba(243,239,230,.3)}
+.g-panel button:hover:not(:disabled){background:rgba(243,239,230,.08)}
+.g-panel button.pri{background:#f3efe6;color:#152425;border-color:#f3efe6}
+.g-panel .rdot{box-shadow:none}
+.g-panel .rel-t{color:rgba(243,239,230,.75)}
+.g-panel .rel{background:transparent;border:0;box-shadow:none;padding:0;margin:0}
+.g-panel .rel-s{font-size:20px;line-height:28px;color:#f3efe6}
+.g-panel .rel-s a{color:#f3efe6;text-decoration-color:rgba(243,239,230,.35)}
+.g-panel .rel .btns{margin-top:16px}
+.g-list{list-style:none;padding:0;margin:0}
+.g-list li{margin:0}
+.g-list button{display:block;width:100%;text-align:left;border:0;border-radius:6px;padding:8px 10px;min-height:0;font-weight:400;line-height:21px}
+.g-list button small{display:block;color:rgba(243,239,230,.55);font-size:12.5px}
+
 /* ---------- savings bars ---------- */
 .row{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) minmax(0,7em);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .row .v{text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
@@ -244,7 +372,8 @@ table.costs td:nth-child(2){white-space:normal;min-width:10em}
 #s-prices td:last-child{white-space:nowrap}
 
 /* ---------- sign-in ---------- */
-.login{min-height:100%;display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:64px;align-items:center;padding:64px max(24px,7vw);background:var(--g);color:#fafafa}
+.login{min-height:100%;display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:64px;align-items:center;padding:64px max(24px,7vw);background:linear-gradient(90deg,rgba(29,48,49,.94) 0%,rgba(40,64,65,.86) 55%,rgba(40,64,65,.7) 100%),url(/art/princeton.jpg) center 35%/cover var(--g);color:#fafafa}
+.login-art{margin-top:40px;font-size:13px;line-height:19px;color:rgba(250,250,250,.6);max-width:30rem}
 .login .logo{height:36px;width:auto;margin-bottom:72px}
 .login .eb{color:rgba(250,250,250,.8)}
 .login h1{font-size:68px;line-height:72px;letter-spacing:-.03em}
@@ -260,16 +389,30 @@ table.costs td:nth-child(2){white-space:normal;min-width:10em}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 
 /* ---------- smaller screens ---------- */
+/* The header drops its extras before the nav has to scroll. */
+@media(max-width:1240px){.brand span{display:none}.mainnav{gap:18px}}
+@media(max-width:1060px){header.top .who{display:none}}
+@media(max-width:900px){.mainnav{gap:14px}.mainnav .navlink{font-size:15px}header.top{gap:14px}}
 @media(max-width:1300px){
   #t-rules .split{grid-template-columns:minmax(0,1fr);gap:16px}
 }
 @media(max-width:1100px){
+  .band.art{grid-template-columns:minmax(0,1fr)}
+  .plate{grid-column:1;grid-row:auto;order:9;margin-top:32px;max-width:560px}
+  #graph .band{grid-template-columns:minmax(0,1fr)}
+  #graph .band .figs{grid-column:1;grid-row:auto;margin-top:24px}
+  .g-wrap{grid-template-columns:minmax(0,1fr)}
+  .g-panel{border-left:0;border-top:1px solid rgba(243,239,230,.08);max-height:none}
   :root{--px:32px}
   .split{grid-template-columns:minmax(0,1fr);gap:16px}
   .set-grid{grid-template-columns:minmax(0,1fr);gap:32px}
   .band h1{font-size:48px;line-height:52px}
 }
 @media(max-width:900px){
+  .kb{grid-template-columns:1fr;gap:16px}
+  .kb-toc{position:static;max-height:none;columns:2;column-gap:24px}
+  .appr{padding:24px 20px}
+  .kb-sec{padding:20px}
   :root{--px:20px;--top:64px}
   .app{grid-template-columns:minmax(0,1fr)}
   aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--rule)}
@@ -287,6 +430,10 @@ table.costs td:nth-child(2){white-space:normal;min-width:10em}
 }
 @media(max-width:600px){
   .brand span,.who{display:none}
+  .mainnav{gap:16px}
+  .mainnav .navlink{font-size:15px}
+  #g-canvas{height:440px}
+  .g-stage{min-height:440px}
   .tabs{gap:24px}
   table{font-size:14px}
   .stack thead{display:none}

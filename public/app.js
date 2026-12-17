@@ -1,4 +1,5 @@
-import { INDN, SIGN, DEFAULT_RULES, calc, explain, spendHow, label, fmtv, num, money, full, payTxt, payExact, validRules, proposal } from './shared.js';
+import { graph3d } from './graph3d.js';
+import { INDN, SIGN, REL, DEFAULT_RULES, calc, explain, spendHow, label, fmtv, num, money, full, payTxt, payExact, validRules, proposal } from './shared.js';
 
 const $ = (i) => document.getElementById(i);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -6,7 +7,7 @@ const date = (t) => t ? new Date(t).toLocaleDateString('en-US', { month: 'short'
 const link = (u, t) => /^https?:\/\//i.test(String(u || '')) ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t || u)}</a>` : esc(t || u || '');
 const slug = (s) => String(s || 'prospect').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'prospect';
 
-const st = { me: null, clients: [], cid: null, data: null, team: null, set: null, view: 'ws', tab: localStorage.getItem('dd-tab') || 'dd', pending: null, bpending: null, polls: {} };
+const st = { me: null, clients: [], cid: null, data: null, team: null, set: null, kb: null, graph: null, g: null, gsel: null, relBusy: null, view: 'ws', tab: localStorage.getItem('dd-tab') || 'dd', pending: null, bpending: null, polls: {} };
 
 /* ---------- api ---------- */
 async function api(path, opts = {}) {
@@ -29,7 +30,7 @@ async function boot() {
   st.me = user; $('login').hidden = true; $('shell').hidden = false;
   $('who').textContent = user.name + (user.role === 'admin' ? ' · admin' : '');
   $('logout').hidden = user.name === 'Local user';
-  await Promise.all([loadClients(), loadTeam(), loadSettings().catch((e) => toast(e.message))]);
+  await Promise.all([loadClients(), loadTeam(), loadSettings().catch((e) => toast(e.message)), loadKB().catch(() => {})]);
   route();
 }
 $('loginf').addEventListener('submit', async (e) => {
@@ -51,19 +52,37 @@ async function loadClient(id) {
 }
 async function loadSettings() { st.set = await api('/settings'); renderSettings(); renderLimits(); }
 async function loadCosts() { st.costs = await api('/costs'); renderCosts(); }
+async function loadKB() { st.kb = await api('/knowledge'); renderKB(); }
 function route() {
-  const page = { '#settings': 'settings', '#costs': 'costs' }[location.hash];
+  const h = location.hash;
+  const kbm = h.match(/^#kb(?:-([a-z0-9-]+))?$/), gm = h.match(/^#graph(?:-(c[a-z0-9]+))?$/);
+  const page = kbm ? 'kb' : gm ? 'graph' : { '#settings': 'settings', '#costs': 'costs' }[h];
+  const was = st.view;
   st.view = page || 'ws';
-  $('nav-set').setAttribute('aria-current', st.view === 'settings' ? 'page' : 'false');
-  $('nav-costs').setAttribute('aria-current', st.view === 'costs' ? 'page' : 'false');
+  for (const [id, v] of [['nav-pros', 'ws'], ['nav-graph', 'graph'], ['nav-set', 'settings'], ['nav-costs', 'costs'], ['nav-kb', 'kb']]) $(id).setAttribute('aria-current', st.view === v ? 'page' : 'false');
+  // Only the Prospects tab shows the prospect list; the other pages use the full width.
+  document.querySelector('.app').classList.toggle('wide', st.view !== 'ws');
+  if (st.view !== 'graph' && st.g) st.g.stop();
+  if (page === 'kb') {
+    renderWS(); renderList();
+    // Read the file again on arrival, so edits to it show up; moving between its sections does not.
+    (was === 'kb' && st.kb ? Promise.resolve() : loadKB()).then(() => showKB(kbm[1])).catch((e) => { $('k-doc').innerHTML = `<div class="panel">${esc(e.message)}</div>`; });
+    return;
+  }
+  if (page === 'graph') {
+    renderWS(); renderList(); if (was !== 'graph') scrollTo(0, 0);
+    loadGraph().then(() => { if (gm[1]) selectG({ kind: 'node', id: gm[1] }); }).catch((e) => toast(e.message));
+    return;
+  }
   if (page) { renderWS(); renderList(); (page === 'settings' ? loadSettings() : loadCosts()).catch((e) => toast(e.message)); scrollTo(0, 0); return; }
-  const m = location.hash.match(/^#c-([a-z0-9]+)$/);
+  const m = h.match(/^#c-([a-z0-9]+)$/);
   if (m) { if (m[1] !== st.cid) { st.cid = m[1]; st.data = null; st.pending = null; renderWS(); loadClient(m[1]); } else renderWS(); renderList(); }
-  else if (st.clients.length) location.hash = 'c-' + st.clients[0].id;
-  else { st.cid = null; st.data = null; renderWS(); }
+  // #prospects (or no hash): back to the prospect open last, else the newest.
+  else if (st.clients.length) location.replace('#c-' + (st.cid && st.clients.some((c) => c.id === st.cid) ? st.cid : st.clients[0].id));
+  else { st.cid = null; st.data = null; renderWS(); renderList(); }
 }
 addEventListener('hashchange', route);
-addEventListener('focus', () => { if (st.me) { loadClients(); if (st.cid) loadClient(st.cid); if (st.view === 'costs') loadCosts().catch(() => {}); } });
+addEventListener('focus', () => { if (st.me) { loadClients(); if (st.cid) loadClient(st.cid); if (st.view === 'costs') loadCosts().catch(() => {}); if (st.view === 'kb') loadKB().catch(() => {}); if (st.view === 'graph') loadGraph().catch(() => {}); } });
 
 function watch(job) {
   const key = job.kind;
@@ -115,14 +134,14 @@ function renderList() {
 }
 function renderWS() {
   const d = st.data;
-  $('settings').hidden = st.view !== 'settings'; $('costs').hidden = st.view !== 'costs';
+  $('settings').hidden = st.view !== 'settings'; $('costs').hidden = st.view !== 'costs'; $('kb').hidden = st.view !== 'kb'; $('graph').hidden = st.view !== 'graph';
   if (st.view !== 'ws') { $('empty').hidden = true; $('ws').hidden = true; return; }
   $('empty').hidden = !!st.cid; $('ws').hidden = !st.cid;
   if (!st.cid) return;
   if (!d) { $('w-name').textContent = 'Loading…'; $('w-figs').innerHTML = ''; return; }
   const c = d.client, V = activeVersion(), R = V.rules, K = calc(R, d.dd), res = d.dd && d.dd.result;
   $('w-name').textContent = c.name;
-  $('w-meta').innerHTML = [c.website ? link('https://' + c.website, c.website) : '', res ? `Research from ${esc(date(d.dd.ranAt))} by ${esc(d.dd.ranBy || '')}` : 'No research yet', `Rules v${V.n} of ${d.versions.length}`, c.apiCost > 0 ? `API cost so far ${esc(usd2(c.apiCost))}` : ''].filter(Boolean).join(' · ');
+  $('w-meta').innerHTML = [c.website ? link('https://' + c.website, c.website) : '', res ? `Research from ${esc(date(d.dd.ranAt))} by ${esc(d.dd.ranBy || '')}` : 'No research yet', `Rules v${V.n} of ${d.versions.length}`, c.apiCost > 0 ? `API cost so far ${esc(usd2(c.apiCost))}` : '', relLinks(d)].filter(Boolean).join(' · ');
   const facts = (res && res.facts) || [], rv = (d.dd && d.dd.review) || {}, ver = (d.dd && d.dd.verification) || {};
   const confirmed = facts.filter((f) => ver[f.id] && ver[f.id].status === 'quote_found').length;
   // The money figures open their justification on the Savings tab.
@@ -133,7 +152,9 @@ function renderWS() {
       : `<div class="fig"><b${h ? ' class="hot"' : ''}>${esc(v)}</b><span>${l}</span></div>`).join('');
   document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === st.tab));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === 't-' + st.tab));
-  renderDD(); renderMoney(R, K, explain({ K, R, dd: d.dd, n: V.n })); renderWF(); renderRules(); $('p-out').textContent = proposal({ client: c, version: V, K, dd: d.dd, wf: d.wf, date: date(Date.now()) });
+  renderDD(); renderMoney(R, K, explain({ K, R, dd: d.dd, n: V.n }));
+  // Bar widths go through the CSSOM: the Content-Security-Policy blocks style attributes in markup.
+  document.querySelectorAll('#m-out .bar span[data-w]').forEach((e) => { e.style.width = e.dataset.w + '%'; }); renderWF(); renderRel(); renderRules(); $('p-out').textContent = proposal({ client: c, version: V, K, dd: d.dd, wf: d.wf, date: date(Date.now()) });
   renderJobs(true); labelCells();
 }
 const VER = {
@@ -152,9 +173,9 @@ function renderDD() {
   const sigs = Object.keys(SIGN).map((k) => { const s = res.signals && res.signals[k]; const on = s && s.present && rv[s.factId] !== 'no'; return `<span class="chip${on ? ' on' : ''}">${esc(SIGN[k])}${on && s.factId ? ' · ' + esc(s.factId) : ''}</span>`; }).join('');
   const rows = (res.facts || []).map((f) => {
     const v = ver[f.id] || {}, s = VER[v.status] || ['', 'Not checked'], r = rv[f.id];
-    return `<tr><td><b>${esc(f.id)}</b></td><td>${esc(f.label)}<small>${esc(f.topic || '')}${f.as_of ? ' · as of ' + esc(f.as_of) : ''}</small></td><td>${esc(f.value)}${f.quote ? `<small>“${esc(f.quote)}”</small>` : ''}</td>
+    return `<tr id="fact-${esc(f.id)}"><td><b>${esc(f.id)}</b></td><td>${esc(f.label)}<small>${esc(f.topic || '')}${f.as_of ? ' · as of ' + esc(f.as_of) : ''}</small></td><td>${esc(f.value)}${f.quote ? `<small>“${esc(f.quote)}”</small>` : ''}</td>
       <td>${link(f.source_url, f.source_title || f.source_url)}<br><span class="chip ${s[0]}" title="${esc(v.detail || '')}">${s[1]}</span>${v.inSearch ? '<span class="chip">In search results</span>' : ''}<span class="chip">${esc(f.confidence || '')} confidence</span></td>
-      <td><div class="btns" style="margin:0"><button class="${r === 'ok' ? 'pri' : 'q'}" data-rev="${esc(f.id)}" data-v="ok" aria-pressed="${r === 'ok'}">${r === 'ok' ? 'Checked' : 'Mark checked'}</button><button class="${r === 'no' ? 'pri' : 'q'}" data-rev="${esc(f.id)}" data-v="no" aria-pressed="${r === 'no'}">${r === 'no' ? 'Rejected' : 'Reject'}</button></div></td></tr>`;
+      <td><div class="btns flat"><button class="${r === 'ok' ? 'pri' : 'q'}" data-rev="${esc(f.id)}" data-v="ok" aria-pressed="${r === 'ok'}">${r === 'ok' ? 'Checked' : 'Mark checked'}</button><button class="${r === 'no' ? 'pri' : 'q'}" data-rev="${esc(f.id)}" data-v="no" aria-pressed="${r === 'no'}">${r === 'no' ? 'Rejected' : 'Reject'}</button></div></td></tr>`;
   }).join('');
   $('dd-out').innerHTML = `<div class="panel"><b>${esc(co.name || st.data.client.name)}</b>${co.hq ? ' · ' + esc(co.hq) : ''} · ${esc(INDN[res.industryKey] || 'Industry unclear')}<p>${esc(co.description || '')}</p></div>
     ${usageLine(D.usage)}
@@ -248,19 +269,210 @@ function renderMoney(R, K, E) {
   $('m-out').innerHTML = `<p class="note">How each headline figure is worked out, and where every input comes from. The numbers are calculated in code from savings rules v${esc(n)}, never by the AI.</p>
     ${sav}${inv}${pay}
     <h3>Savings by category at a glance</h3>
-    <div>${E.lines.map((l) => `<div class="row"><span>${esc(l.name)}</span><div class="bar"><span style="width:${l.sav / mx * 100}%"></span></div><span class="v">${money(l.sav)}</span></div>`).join('')}</div>`;
+    <div>${E.lines.map((l) => `<div class="row"><span>${esc(l.name)}</span><div class="bar"><span data-w="${(l.sav / mx * 100).toFixed(2)}"></span></div><span class="v">${money(l.sav)}</span></div>`).join('')}</div>`;
+}
+// A source of an approach item: a section of the Rampart knowledge base (kb:<id>),
+// which links to that section, or a research fact, which opens it on the Due diligence tab.
+function srcs(list) {
+  if (!list || !list.length) return '';
+  const facts = (st.data.dd && st.data.dd.result && st.data.dd.result.facts) || [];
+  return `<span class="srcs">${list.map((s) => {
+    if (s.startsWith('kb:')) { const id = s.slice(3); return `<a class="src src-kb" href="#kb-${esc(id)}" title="Rampart knowledge, section kb:${esc(id)}">${esc(kbTitle(id))}</a>`; }
+    const f = facts.find((x) => x.id === s);
+    return `<button type="button" class="src" data-fact="${esc(s)}" title="${esc(f ? f.label + ': ' + f.value : '')}">fact ${esc(s)}</button>`;
+  }).join('')}</span>`;
+}
+function renderApproach(A, w) {
+  const name = st.data.client.name, cats = (activeVersion().rules.categories) || {};
+  const cat = (k) => k ? (cats[k] ? cats[k].name : k) : 'Outside the rules';
+  const K = w.result.knowledge;
+  return `<section class="appr"><span class="eb">How to approach ${esc(name)}</span>
+    <p class="angle">${esc(A.angle)}</p>
+    <p><b>Why now.</b> ${esc(A.whyNow)}</p>
+    <div class="split"><div>
+      <h3>Lead with</h3><ol class="ap-list">${(A.leadWith || []).map((l) => `<li><b>${esc(cat(l.category))}</b> ${esc(l.why)}${srcs(l.sources)}</li>`).join('')}</ol>
+      <h3>Proof points</h3><ul class="ap-list">${(A.proofPoints || []).map((p) => `<li>${esc(p.point)}${srcs(p.sources)}</li>`).join('')}</ul>
+      <h3>Questions for the intro call</h3><ol class="ap-list">${(A.questions || []).map((q) => `<li>${esc(q)}</li>`).join('')}</ol>
+    </div><div>
+      <h3>Likely objections</h3><dl class="ap-obj">${(A.objections || []).map((o) => `<dt>“${esc(o.objection)}”</dt><dd>${esc(o.answer)}${srcs(o.sources)}</dd>`).join('')}</dl>
+      ${(A.cautions || []).length ? `<h3>Handle with care</h3><ul class="ap-list">${A.cautions.map((c) => `<li>${esc(c.text)}${srcs(c.sources)}</li>`).join('')}</ul>` : ''}
+    </div></div>
+    <p class="note">${K ? `Sources: the <a href="#kb">Rampart knowledge base</a>${K.updated ? `, updated ${esc(date(K.updated + 'T12:00:00'))}` : ''} (${K.sections.length} sections given to Claude for this prospect), and the research facts.` : 'Built without the Rampart knowledge base: the file was missing.'}</p>
+  </section>`;
 }
 function renderWF() {
   const w = st.data.wf, W = w && w.result;
-  if (!W) { $('wf-out').innerHTML = '<div class="panel">No workflow yet. Run due diligence first for a sharper plan, then build it.</div>'; return; }
+  if (!W) { $('wf-out').innerHTML = '<div class="panel">No approach or workflow yet. Run due diligence first for a sharper plan, then build it.</div>'; return; }
   const ow = (o) => `<span class="chip${o === 'Rampart' ? ' on' : ''}">${esc(o || 'Both')}</span>`;
   $('wf-out').innerHTML = `<p class="note">Built ${esc(date(w.builtAt))} by ${esc(w.builtBy || '')} with rules v${esc(w.rulesN)}${w.rulesN !== st.data.client.activeN ? '. The rules have changed since; rebuild to match.' : ''}</p>
-    <p style="font-size:17px">${esc(W.summary || '')}</p>
-    ${(W.phases || []).map((ph) => `<div class="phase"><div class="when">${esc(ph.when || '')}</div><div><h3 style="margin-top:0">${esc(ph.name)}</h3>${(ph.steps || []).map((s) => `<div class="step">${ow(s.owner)}<b>${esc(s.title)}</b>${s.clientRole ? ` <span class="note">· ${esc(s.clientRole)}</span>` : ''}<div>${esc(s.detail || '')}</div></div>`).join('')}</div></div>`).join('')}
-    <div class="split"><div><h3>Stakeholders</h3><ul>${(W.stakeholders || []).map((s) => `<li><b>${esc(s.role)}</b>${s.name ? ' (' + esc(s.name) + ')' : ''}: ${esc(s.why)}</li>`).join('')}</ul></div>
-    <div><h3>Risks</h3><ul>${(W.risks || []).map((r) => `<li><b>${esc(r.risk)}</b> ${esc(r.mitigation)}</li>`).join('')}</ul></div></div>
+    ${W.approach ? renderApproach(W.approach, w) : '<div class="panel">This workflow was built before the approach existed. Rebuild it to get the approach, with its sources in the Rampart knowledge base.</div>'}
+    <h2 class="wf-h">Integration workflow</h2>
+    <p class="lede">${esc(W.summary || '')}</p>
+    ${(W.phases || []).map((ph) => `<div class="phase"><div class="when">${esc(ph.when || '')}</div><div><h3 class="flush">${esc(ph.name)}</h3>${(ph.steps || []).map((s) => `<div class="step">${ow(s.owner)}<b>${esc(s.title)}</b>${s.clientRole ? ` <span class="note">· ${esc(s.clientRole)}</span>` : ''}<div>${esc(s.detail || '')}</div></div>`).join('')}</div></div>`).join('')}
+    <div class="split"><div><h3>Stakeholders</h3><ul class="ap-list">${(W.stakeholders || []).map((s) => `<li><b>${esc(s.role)}</b>${s.name ? ' (' + esc(s.name) + ')' : ''}: ${esc(s.why)}${srcs(s.sources)}</li>`).join('')}</ul></div>
+    <div><h3>Risks</h3><ul class="ap-list">${(W.risks || []).map((r) => `<li><b>${esc(r.risk)}</b> ${esc(r.mitigation)}${srcs(r.sources)}</li>`).join('')}</ul></div></div>
     ${W.firstEmail ? `<h3>First email</h3><pre>${esc(W.firstEmail)}</pre><button id="wf-copy">Copy email</button>` : ''}`;
 }
+
+/* ---------- relations between prospects ---------- */
+const RSTAT = { suggested: ['', 'Suggested'], confirmed: ['ok', 'Confirmed'], dismissed: ['warn', 'Dismissed'] };
+const relType = (r) => REL[r.type] || REL.other;
+const rdot = (type) => `<span class="rdot" data-t="${esc(REL[type] ? type : 'other')}" aria-hidden="true"></span>`;
+const plink = (id, name) => `<a href="#c-${esc(id)}">${esc(name)}</a>`;
+// The banner's count of links, which opens this prospect in the graph.
+function relLinks(d) {
+  const n = (d.relations || []).filter((r) => r.status !== 'dismissed').length;
+  return n ? `<a href="#graph-${esc(d.client.id)}">${n} link${n === 1 ? '' : 's'} to other prospects</a>` : '';
+}
+// "GEICO is owned by Berkshire Hathaway", read from one prospect's side (me), or from a's side.
+function relSentence(r, me) {
+  const T = relType(r), fromB = me === r.b && T.directed;
+  const [x, y] = me === r.b ? [[r.b, r.bName], [r.a, r.aName]] : [[r.a, r.aName], [r.b, r.bName]];
+  const first = me ? esc(x[1]) : plink(x[0], x[1]);
+  return `${first} ${esc(fromB ? T.back : T.fwd)} ${plink(y[0], y[1])}`;
+}
+function relCard(r, me) {
+  const T = relType(r), s = RSTAT[r.status] || RSTAT.suggested;
+  const ev = r.evidence.length
+    ? `<ul class="rel-ev">${r.evidence.map((e) => `<li class="cite">${esc(e.clientName)}, fact ${esc(e.factId)}: ${esc(e.label)}: ${esc(e.value)}${e.quote ? ` · “${esc(e.quote)}”` : ''}${e.url ? ' · ' + link(e.url, e.title || e.url) : ''}</li>`).join('')}</ul>`
+    : `<p class="note">No fact in our research shows this link: it comes from Claude's general knowledge. Confirm it by hand before relying on it.</p>`;
+  const btn = (rs, text, cls) => `<button${cls ? ` class="${cls}"` : ''} data-rel="${esc(r.id)}" data-rs="${rs}">${text}</button>`;
+  const btns = r.status === 'dismissed' ? btn('suggested', 'Restore')
+    : (r.status === 'confirmed' ? btn('suggested', 'Undo confirm', 'q') : btn('confirmed', 'Confirm', 'pri')) + btn('dismissed', 'Dismiss', 'q');
+  return `<div class="rel${r.status === 'dismissed' ? ' dis' : ''}">
+    <div class="rel-hd">${rdot(r.type)}<span class="rel-t">${esc(T.name)}</span><span class="chip ${s[0]}">${s[1]}</span><span class="chip ${r.basis === 'research' ? 'ok' : 'warn'}">${r.basis === 'research' ? 'Backed by our research' : "Claude's general knowledge"}</span><span class="chip">${esc(r.confidence)} confidence</span></div>
+    <p class="rel-s">${relSentence(r, me)}</p>
+    <p><b>${esc(r.label)}.</b> ${esc(r.detail)}</p>
+    ${ev}
+    <div class="btns">${btns}</div>
+    <p class="rel-meta">Found ${esc(date(r.foundAt))} by ${esc(r.foundBy || '')}${r.reviewedAt ? ` · ${s[1].toLowerCase()} ${esc(date(r.reviewedAt))} by ${esc(r.reviewedBy || '')}` : ''}</p>
+  </div>`;
+}
+function renderRel() {
+  const d = st.data, me = d.client.id, R = d.relations || [], k = d.relCheck, others = Math.max(0, st.clients.length - 1);
+  $('rel-graph').href = '#graph-' + me;
+  $('rel-note').innerHTML = `Compares ${esc(d.client.name)}'s research with ${others === 1 ? 'the other prospect' : `the ${others} other prospects`} in our database, looking for direct links: ownership, a shared owner or leaders, supply, partnerships and mergers. It runs only when you click the button: one call to ${esc(st.set ? mname(st.set.settings.writingModel) : 'Claude')}, no web search, cost shown under API costs.${d.dd ? '' : ' Run due diligence first for better results: until then only the name and website can be compared.'}`;
+  const live = R.filter((r) => r.status !== 'dismissed'), dis = R.filter((r) => r.status === 'dismissed');
+  const last = k ? `<p class="note">Last checked ${esc(date(k.at))} by ${esc(k.by || '')}: compared with ${esc(k.compared)} prospect${k.compared === 1 ? '' : 's'}, ${esc(k.found)} new link${k.found === 1 ? '' : 's'}${k.known ? `, ${esc(k.known)} already known` : ''}.</p>`
+    : `<div class="panel">Not checked yet.${others ? ' Click the button above to look for links with the other prospects in our database.' : ' Add another prospect first: there is nothing to compare with yet.'}</div>`;
+  $('rel-out').innerHTML = last
+    + (live.length ? live.map((r) => relCard(r, me)).join('') : k ? '<div class="panel">No direct links with other prospects so far.</div>' : '')
+    + (dis.length ? `<details><summary>${dis.length} dismissed link${dis.length === 1 ? '' : 's'}</summary>${dis.map((r) => relCard(r, me)).join('')}</details>` : '');
+  $('rel-run').disabled = !others || st.relBusy === me;
+}
+async function checkRelations() {
+  const id = st.cid, n = st.clients.length - 1;
+  st.relBusy = id; $('rel-run').disabled = true; $('rel-status').textContent = `Comparing with ${n} prospect${n === 1 ? '' : 's'}…`;
+  try {
+    const r = await api(`/clients/${id}/relations/check`, { body: {} });
+    const msg = r.added ? `Found ${r.added} new link${r.added === 1 ? '' : 's'}` : r.found ? 'No new links: the ones found were already known' : 'No direct links found';
+    toast(msg);
+    if (st.cid === id) $('rel-status').textContent = msg + '.' + (r.notes ? ' ' + r.notes : '');
+  } catch (e) { if (st.cid === id) $('rel-status').textContent = e.message; }
+  finally { st.relBusy = null; st.graph = null; if (st.cid === id) await loadClient(id); }
+}
+
+/* ---------- relationship graph ---------- */
+async function loadGraph() {
+  st.graph = await api('/relations');
+  if (!st.g) st.g = graph3d($('g-canvas'), { color: (l) => relType(l).color, onSelect: (sel) => { st.gsel = sel; renderGPanel(); } });
+  drawGraph();
+  if (st.view === 'graph') st.g.start();
+}
+function drawGraph() {
+  const G = st.graph, show = $('g-sugg').checked;
+  st.g.setData(G.nodes.map((n) => ({ id: n.id, name: n.name, hollow: !n.checkedAt })),
+    G.links.filter((l) => show || l.status === 'confirmed').map((l) => ({ id: l.id, a: l.a, b: l.b, type: l.type, directed: !!relType(l).directed, dashed: l.status !== 'confirmed', label: l.label })));
+  if (st.gsel && st.gsel.kind === 'link' && !show && (G.links.find((l) => String(l.id) === String(st.gsel.id)) || {}).status !== 'confirmed') st.gsel = null;
+  st.g.select(st.gsel);
+  const conf = G.links.filter((l) => l.status === 'confirmed').length;
+  $('g-figs').innerHTML = [[G.nodes.length, 'prospects'], [conf, 'confirmed links'], [G.links.length - conf, 'suggested links'], [G.nodes.filter((n) => !n.checkedAt).length, 'prospects not checked yet']]
+    .map(([v, l]) => `<div class="fig"><b>${esc(v)}</b><span>${l}</span></div>`).join('');
+  $('g-legend').innerHTML = Object.entries(REL).map(([k, T]) => `<span>${rdot(k)}${esc(T.name)}</span>`).join('')
+    + '<span><i class="dash" aria-hidden="true"></i>Suggested, not confirmed</span><span><i class="hollow" aria-hidden="true"></i>Not checked yet</span>';
+  renderGPanel();
+}
+function selectG(sel) { st.gsel = sel; if (st.g) st.g.select(sel); renderGPanel(); }
+function renderGPanel() {
+  const G = st.graph; if (!G) return;
+  const s = st.gsel, show = $('g-sugg').checked, L = G.links.filter((l) => show || l.status === 'confirmed');
+  const item = (l, me) => `<li><button type="button" data-gk="link" data-gsel="${esc(l.id)}">${rdot(l.type)}${esc(l.label)}<small>${esc(l.aName)} · ${esc(l.bName)} · ${esc((RSTAT[l.status] || RSTAT.suggested)[1])}</small></button></li>`;
+  let html;
+  const r = s && s.kind === 'link' && G.links.find((l) => String(l.id) === String(s.id));
+  const n = s && s.kind === 'node' && G.nodes.find((x) => x.id === s.id);
+  if (r) {
+    html = `<span class="eb">Relationship</span>${relCard(r, null)}`;
+  } else if (n) {
+    const mine = L.filter((l) => l.a === n.id || l.b === n.id);
+    html = `<span class="eb">Prospect</span><h2>${esc(n.name)}</h2>
+      <p class="note">${n.website ? esc(n.website) + ' · ' : ''}${n.industryKey ? esc(INDN[n.industryKey] || '') + ' · ' : ''}${n.researchedAt ? 'researched ' + esc(date(n.researchedAt)) : 'not researched yet'}<br>${n.checkedAt ? 'Relations checked ' + esc(date(n.checkedAt)) : 'Relations not checked yet'}</p>
+      <div class="btns"><a class="navlink" href="#c-${esc(n.id)}">Open prospect</a><button type="button" data-open-rel="${esc(n.id)}">${n.checkedAt ? 'See its relations' : 'Check it for relations'}</button></div>
+      <h3>${mine.length ? `${mine.length} link${mine.length === 1 ? '' : 's'}` : 'No links'}</h3>${mine.length ? `<ul class="g-list">${mine.map((l) => item(l)).join('')}</ul>` : ''}`;
+  } else {
+    html = `<span class="eb">All links</span>
+      <p>Click a link to see the relationship and its evidence, or a prospect to see its links.</p>
+      ${L.length ? `<ul class="g-list">${L.map((l) => item(l)).join('')}</ul>` : `<p class="note">No links${show ? '' : ' confirmed'} yet. Open a prospect, go to its Relations tab and click "Check our database for relations".</p>`}`;
+  }
+  $('g-panel').innerHTML = html;
+}
+
+/* ---------- Rampart knowledge base ---------- */
+const kbTitle = (id) => { const s = st.kb && st.kb.sections.find((x) => x.id === id); return s ? s.title : 'kb:' + id; };
+// A small Markdown reader for the knowledge file: ### and #### headings, lists,
+// tables, paragraphs, **bold**, `code`, http(s) links and kb:<id> references.
+// Everything is escaped first, so the file cannot inject HTML.
+function inl(t) {
+  return esc(t)
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\bkb:([a-z0-9-]+)/g, (m, id) => st.kb && st.kb.sections.some((x) => x.id === id) ? `<a class="kbref" href="#kb-${id}">${esc(kbTitle(id))}</a>` : m);
+}
+function md(src) {
+  const L = String(src || '').split('\n'), out = [];
+  const special = (l) => /^(#{3,4} |\||- |\d+\. )/.test(l);
+  let i = 0;
+  while (i < L.length) {
+    const l = L[i]; let m;
+    if (!l.trim()) { i++; continue; }
+    if ((m = l.match(/^(#{3,4}) (.*)$/))) { const n = m[1].length; out.push(`<h${n}>${inl(m[2])}</h${n}>`); i++; continue; }
+    if (l.startsWith('|')) {
+      const rows = []; while (i < L.length && L[i].startsWith('|')) rows.push(L[i++]);
+      const cells = (r) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+      const body = rows.filter((r) => !/^\|[\s:|-]+\|$/.test(r.trim()));
+      out.push(`<div class="tbl"><table><thead><tr>${cells(body[0]).map((c) => `<th>${inl(c)}</th>`).join('')}</tr></thead><tbody>${body.slice(1).map((r) => `<tr>${cells(r).map((c) => `<td>${inl(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+      continue;
+    }
+    if (/^- /.test(l) || /^\d+\. /.test(l)) {
+      const ord = /^\d/.test(l), re = ord ? /^\d+\. / : /^- /, items = [];
+      while (i < L.length && re.test(L[i])) items.push(L[i++].replace(re, ''));
+      out.push(`<${ord ? 'ol' : 'ul'}>${items.map((x) => `<li>${inl(x)}</li>`).join('')}</${ord ? 'ol' : 'ul'}>`);
+      continue;
+    }
+    const para = []; while (i < L.length && L[i].trim() && !special(L[i])) para.push(L[i++]);
+    out.push(`<p>${inl(para.join(' '))}</p>`);
+  }
+  return out.join('');
+}
+function renderKB() {
+  const K = st.kb; if (!K) return;
+  const n = (k) => K.sections.filter((s) => s.kind === k).length;
+  $('k-title').textContent = K.title;
+  $('k-sub').textContent = K.status || '';
+  $('k-figs').innerHTML = [[K.sections.length, 'sections'], [n('cat'), 'category sections'], [n('ind'), 'industry sections'], [K.updated ? date(K.updated + 'T12:00:00') : 'n/a', 'last updated']]
+    .map(([v, l]) => `<div class="fig"><b>${esc(v)}</b><span>${l}</span></div>`).join('');
+  $('k-note').innerHTML = `File <code>${esc(K.file)}</code>, saved ${esc(date(K.changedAt))}. ${inl(K.intro.replace(/\n+/g, ' '))}`;
+  $('k-toc').innerHTML = `<span class="eb">Sections</span><ol>${K.sections.map((s) => `<li class="k-${esc(s.kind)}"><a href="#kb-${esc(s.id)}">${esc(s.title)}</a></li>`).join('')}</ol>`;
+  $('k-doc').innerHTML = K.sections.map((s) => `<section class="kb-sec" id="kb-${esc(s.id)}"><div class="kb-hd"><h2>${esc(s.title)}</h2><code title="Cite as">kb:${esc(s.id)}</code></div>${md(s.body)}</section>`).join('');
+}
+function showKB(id) {
+  document.querySelectorAll('#k-toc a').forEach((a) => a.setAttribute('aria-current', a.getAttribute('href') === '#kb-' + id ? 'true' : 'false'));
+  const el = id && $('kb-' + id);
+  if (!el) { scrollTo(0, 0); return; }
+  el.scrollIntoView({ behavior: 'auto', block: 'start' });
+  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+}
+
 // What a category's spend is estimated from, as rulesTable shows it. Rules saved
 // before drivers existed use the standard rulebook's driver and rates.
 function driverText(k, c) {
@@ -277,7 +489,7 @@ function rulesTable(R) {
       <li>Industry: ${INDN[R.industryOverride] ? esc(INDN[R.industryOverride]) + ' (set in the rules)' : 'from due diligence'}</li><li>Scenarios: conservative ${esc(num(R.scenarios && R.scenarios.conservative) ?? '')}, expected ${esc(num(R.scenarios && R.scenarios.expected) ?? '')}, stretch ${esc(num(R.scenarios && R.scenarios.stretch) ?? '')}</li></ul>${(R.notes || []).length ? '<h3>Notes</h3><ul>' + R.notes.map((n) => `<li>${esc(n)}</li>`).join('') + '</ul>' : ''}</div>`;
 }
 function pendingHTML(P, scope) {
-  return `<div class="panel pend"><h3 style="margin-top:0">Proposed change</h3><p>${esc(P.summary || '')}</p>
+  return `<div class="panel pend"><h3 class="flush">Proposed change</h3><p>${esc(P.summary || '')}</p>
     ${P.diff.length ? `<div class="scroll"><table class="diff"><thead><tr><th>Setting</th><th>Before</th><th>After</th></tr></thead><tbody>${P.diff.map((d) => `<tr><td>${esc(label(d.path, P.next))}${d.why ? `<small>${esc(d.why)}</small>` : ''}</td><td>${esc(fmtv(d.from))}</td><td>${esc(fmtv(d.to))}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">No edits were proposed.</p>'}
     ${P.errs.length ? '<ul>' + P.errs.map((e) => `<li class="note">${esc(e)}</li>`).join('') + '</ul>' : ''}
     ${(P.questions || []).length ? '<h3>Questions</h3><ul>' + P.questions.map((q) => `<li>${esc(q)}</li>`).join('') + '</ul>' : ''}
@@ -364,7 +576,7 @@ $('setf').addEventListener('submit', async (e) => {
 /* ---------- API costs ---------- */
 const usd2 = (n) => n == null ? '–' : '$' + (n > 0 && n < 0.01 ? n.toFixed(4) : n.toFixed(2));
 const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-const KIND = { research: 'Due diligence', workflow: 'Integration workflow', rules: 'Rule draft', 'team-rules': 'Team rulebook draft' };
+const KIND = { research: 'Due diligence', relations: 'Relations check', workflow: 'Approach and workflow', rules: 'Rule draft', 'team-rules': 'Team rulebook draft' };
 const STATUS = { stopped: 'Stopped', error: 'Failed' };
 function renderCosts() {
   const C = st.costs; if (!C) return;
@@ -423,11 +635,12 @@ function readJsonFile(input, cb) {
 
 $('newf').addEventListener('submit', async (e) => {
   e.preventDefault(); $('n-go').disabled = true;
-  try { const { id } = await api('/clients', { body: { name: $('n-name').value, website: $('n-web').value } }); $('n-name').value = ''; $('n-web').value = ''; await loadClients(); st.tab = 'dd'; location.hash = 'c-' + id; }
+  try { const { id } = await api('/clients', { body: { name: $('n-name').value, website: $('n-web').value } }); $('n-name').value = ''; $('n-web').value = ''; await loadClients(); st.tab = 'dd'; location.hash = 'c-' + id; toast('Added. Its Relations tab checks it for links with other prospects.'); }
   catch (err) { toast(err.message); }
   $('n-go').disabled = false;
 });
 $('q').addEventListener('input', renderList);
+$('g-sugg').addEventListener('change', () => { if (st.graph && st.g) drawGraph(); });
 $('r-import').addEventListener('change', (e) => readJsonFile(e.target, (j, n) => saveVersion(j, 'Imported the rules file ' + n + '.', 'Imported from a file', []).catch((err) => toast(err.message))));
 $('b-import').addEventListener('change', (e) => readJsonFile(e.target, async (j, n) => { try { await api('/team-rulebook', { body: { rules: j, instruction: 'Replaced from the file ' + n + '.', summary: 'Imported from a file', diff: [] } }); toast('Team rulebook replaced'); loadTeam(); } catch (err) { toast(err.message); } }));
 
@@ -443,6 +656,19 @@ document.addEventListener('click', async (e) => {
     }
     else if (b.id === 'dd-run' || b.id === 'wf-run') { const k = b.id.slice(0, 2); b.disabled = true; watch(await api(`/clients/${st.cid}/${k === 'dd' ? 'dd' : 'workflow'}`, { body: {} })); }
     else if (b.id === 'dd-stop' || b.id === 'wf-stop') { const p = st.polls[b.id.slice(0, 2)]; if (p) await api(`/jobs/${p.id}/cancel`, { body: {} }); }
+    else if (d.fact) {
+      st.tab = 'dd'; localStorage.setItem('dd-tab', 'dd'); renderWS();
+      const row = $('fact-' + d.fact);
+      if (row) { row.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' }); row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); }
+    }
+    else if (b.id === 'rel-run') checkRelations();
+    else if (d.rel) {
+      b.disabled = true;
+      await api('/relations/' + d.rel, { body: { status: d.rs } });
+      if (st.view === 'graph') await loadGraph(); else { st.graph = null; await loadClient(st.cid); }
+    }
+    else if (d.gsel) selectG({ kind: d.gk, id: d.gk === 'node' ? d.gsel : Number(d.gsel) });
+    else if (d.openRel) { st.tab = 'rel'; localStorage.setItem('dd-tab', 'rel'); location.hash = 'c-' + d.openRel; if (st.cid === d.openRel) renderWS(); }
     else if (b.id === 'wf-copy') copy(st.data.wf.result.firstEmail || '');
     else if (d.rev) { const cur = (st.data.dd.review || {})[d.rev]; await api(`/clients/${st.cid}/review`, { body: { factId: d.rev, value: cur === d.v ? null : d.v } }); await loadClient(st.cid); }
     else if (b.id === 'r-apply') draft('client');

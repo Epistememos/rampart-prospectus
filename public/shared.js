@@ -13,6 +13,18 @@ export const IND = [
 // the driver's count is unknown, the category falls back to employees.
 export const DRIVERS = { employees: 'employees', vehicles: 'vehicles', sites: 'sites' };
 export const INDN = Object.fromEntries(IND);
+// Direct links between two prospects. Directed types read "a <fwd> b" (GEICO is
+// owned by Berkshire: a = Berkshire, b = GEICO); the others read the same both ways.
+// color is for the dark relationship graph and the dots beside each link.
+export const REL = {
+  owns: { name: 'Ownership', fwd: 'owns', back: 'is owned by', directed: true, color: '#f2c66d' },
+  same_owner: { name: 'Same owner', fwd: 'has the same owner as', color: '#e59bc4' },
+  shared_people: { name: 'Shared leaders', fwd: 'shares leaders with', color: '#7cd4b8' },
+  supplies: { name: 'Supplier and customer', fwd: 'supplies', back: 'buys from', directed: true, color: '#f0956a' },
+  partner: { name: 'Partnership', fwd: 'partners with', color: '#8fb3f2' },
+  merger: { name: 'Merger or acquisition', fwd: 'merged with or acquired', color: '#c9a3f2' },
+  other: { name: 'Other direct link', fwd: 'is linked to', color: '#b8c2c0' },
+};
 export const SIGN = {
   ships: 'Ships product', fleet: 'Runs a vehicle fleet', forklifts: 'Uses forklifts or propane',
   uniforms: 'Uniformed workforce', expanding: 'Expanding or opening sites', pe: 'Private-equity backed',
