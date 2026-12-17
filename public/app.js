@@ -1,4 +1,4 @@
-import { INDN, SIGN, DEFAULT_RULES, calc, label, fmtv, num, money, full, payTxt, validRules, proposal } from './shared.js';
+import { INDN, SIGN, DEFAULT_RULES, calc, explain, spendHow, label, fmtv, num, money, full, payTxt, payExact, validRules, proposal } from './shared.js';
 
 const $ = (i) => document.getElementById(i);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -50,17 +50,20 @@ async function loadClient(id) {
   renderWS();
 }
 async function loadSettings() { st.set = await api('/settings'); renderSettings(); renderLimits(); }
+async function loadCosts() { st.costs = await api('/costs'); renderCosts(); }
 function route() {
-  st.view = location.hash === '#settings' ? 'settings' : 'ws';
+  const page = { '#settings': 'settings', '#costs': 'costs' }[location.hash];
+  st.view = page || 'ws';
   $('nav-set').setAttribute('aria-current', st.view === 'settings' ? 'page' : 'false');
-  if (st.view === 'settings') { renderWS(); renderList(); loadSettings().catch((e) => toast(e.message)); scrollTo(0, 0); return; }
+  $('nav-costs').setAttribute('aria-current', st.view === 'costs' ? 'page' : 'false');
+  if (page) { renderWS(); renderList(); (page === 'settings' ? loadSettings() : loadCosts()).catch((e) => toast(e.message)); scrollTo(0, 0); return; }
   const m = location.hash.match(/^#c-([a-z0-9]+)$/);
   if (m) { if (m[1] !== st.cid) { st.cid = m[1]; st.data = null; st.pending = null; renderWS(); loadClient(m[1]); } else renderWS(); renderList(); }
   else if (st.clients.length) location.hash = 'c-' + st.clients[0].id;
   else { st.cid = null; st.data = null; renderWS(); }
 }
 addEventListener('hashchange', route);
-addEventListener('focus', () => { if (st.me) { loadClients(); if (st.cid) loadClient(st.cid); } });
+addEventListener('focus', () => { if (st.me) { loadClients(); if (st.cid) loadClient(st.cid); if (st.view === 'costs') loadCosts().catch(() => {}); } });
 
 function watch(job) {
   const key = job.kind;
@@ -74,7 +77,10 @@ function watch(job) {
     if (p.job.status === 'running') setTimeout(tick, 2000);
     else {
       delete st.polls[key];
-      if (p.job.status === 'done') { toast(key === 'dd' ? 'Research finished' : 'Workflow ready'); if (p.clientId === st.cid) loadClient(st.cid); loadClients(); }
+      if (p.job.status === 'done') { toast(key === 'dd' ? 'Research finished' : 'Workflow ready'); loadClients(); }
+      // Reload even after a failed or stopped run: its tokens still count toward the prospect's API cost.
+      if (p.clientId === st.cid) loadClient(st.cid);
+      if (st.view === 'costs') loadCosts().catch(() => {});
       const s = $(key + '-status'); if (s && p.clientId === st.cid) s.textContent = p.job.status === 'done' ? 'Done.' : p.job.error || '';
       renderJobs(true);
     }
@@ -109,21 +115,25 @@ function renderList() {
 }
 function renderWS() {
   const d = st.data;
-  $('settings').hidden = st.view !== 'settings';
-  if (st.view === 'settings') { $('empty').hidden = true; $('ws').hidden = true; return; }
+  $('settings').hidden = st.view !== 'settings'; $('costs').hidden = st.view !== 'costs';
+  if (st.view !== 'ws') { $('empty').hidden = true; $('ws').hidden = true; return; }
   $('empty').hidden = !!st.cid; $('ws').hidden = !st.cid;
   if (!st.cid) return;
   if (!d) { $('w-name').textContent = 'Loading…'; $('w-figs').innerHTML = ''; return; }
   const c = d.client, V = activeVersion(), R = V.rules, K = calc(R, d.dd), res = d.dd && d.dd.result;
   $('w-name').textContent = c.name;
-  $('w-meta').innerHTML = [c.website ? link('https://' + c.website, c.website) : '', res ? `Research from ${esc(date(d.dd.ranAt))} by ${esc(d.dd.ranBy || '')}` : 'No research yet', `Rules v${V.n} of ${d.versions.length}`].filter(Boolean).join(' · ');
+  $('w-meta').innerHTML = [c.website ? link('https://' + c.website, c.website) : '', res ? `Research from ${esc(date(d.dd.ranAt))} by ${esc(d.dd.ranBy || '')}` : 'No research yet', `Rules v${V.n} of ${d.versions.length}`, c.apiCost > 0 ? `API cost so far ${esc(usd2(c.apiCost))}` : ''].filter(Boolean).join(' · ');
   const facts = (res && res.facts) || [], rv = (d.dd && d.dd.review) || {}, ver = (d.dd && d.dd.verification) || {};
   const confirmed = facts.filter((f) => ver[f.id] && ver[f.id].status === 'quote_found').length;
-  $('w-figs').innerHTML = [[money(K.exp), 'expected savings a year', 1], [money(K.cons) + ' to ' + money(K.str), 'conservative to stretch'], [money(K.invest), 'one-time client investment'], [payTxt(K.pay), 'payback'], [`${confirmed} of ${facts.length}`, 'facts with quote confirmed on the page']]
-    .map(([v, l, h]) => `<div class="fig"><b${h ? ' class="hot"' : ''}>${esc(v)}</b><span>${l}</span></div>`).join('');
+  // The money figures open their justification on the Savings tab.
+  const has = K.exp > 0;
+  $('w-figs').innerHTML = [[money(K.exp), 'expected savings a year', 'sav', 1], [money(K.cons) + ' to ' + money(K.str), 'conservative to stretch', 'sav'], [money(K.invest), 'one-time client investment', 'inv'], [payTxt(K.pay), 'payback', 'pay'], [`${confirmed} of ${facts.length}`, 'facts with quote confirmed on the page', null]]
+    .map(([v, l, why, h]) => why && has
+      ? `<button type="button" class="fig" data-why="${why}"><b${h ? ' class="hot"' : ''}>${esc(v)}</b><span>${l}<i>How it's worked out</i></span></button>`
+      : `<div class="fig"><b${h ? ' class="hot"' : ''}>${esc(v)}</b><span>${l}</span></div>`).join('');
   document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === st.tab));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === 't-' + st.tab));
-  renderDD(); renderMoney(R, K); renderWF(); renderRules(); $('p-out').textContent = proposal({ client: c, version: V, K, dd: d.dd, wf: d.wf, date: date(Date.now()) });
+  renderDD(); renderMoney(R, K, explain({ K, R, dd: d.dd, n: V.n })); renderWF(); renderRules(); $('p-out').textContent = proposal({ client: c, version: V, K, dd: d.dd, wf: d.wf, date: date(Date.now()) });
   renderJobs(true); labelCells();
 }
 const VER = {
@@ -135,7 +145,7 @@ function renderDD() {
   if (!res) { $('dd-out').innerHTML = '<div class="panel">No research yet. Run due diligence to search the web for headcount, sites, fleet, shipping, current vendors, ownership and recent news. It usually takes two to four minutes.</div>'; return; }
   const rv = D.review || {}, ver = D.verification || {}, src = D.sources || [], co = res.company || {};
   const factRef = (id) => id && (res.facts || []).some((x) => x.id === id) ? ` <small class="note">fact ${esc(id)}${rv[id] === 'no' ? ', rejected' : ''}</small>` : '';
-  const met = [['Headcount', res.employees], ['Locations', res.locations], ['Revenue (USD)', res.revenueUSD]].map(([l, m]) => {
+  const met = [['Headcount', res.employees], ['Sites', res.locations], ['Fleet vehicles', res.fleetVehicles], ['Revenue (USD)', res.revenueUSD]].map(([l, m]) => {
     const n = m && num(m.number);
     return `<div class="fig"><b>${n != null ? esc(l.startsWith('Rev') ? money(n) : n.toLocaleString('en-US')) : 'Not found'}</b><span>${l}${m && m.factId ? ', fact ' + esc(m.factId) : ''}</span></div>`;
   }).join('');
@@ -160,26 +170,85 @@ function renderDD() {
       <details><summary>All ${src.length} pages the research looked at</summary><ul>${src.map((s) => `<li>${link(s.url, s.title || s.url)} <small class="note">${esc(s.via || '')}</small></li>`).join('')}</ul></details>
     </div></div>`;
 }
-function renderMoney(R, K) {
-  const mx = Math.max(1, ...K.rows.map((r) => r.sav));
-  const noBasis = !K.emp && !Object.keys(R.spendOverrides || {}).length;
-  const sc = R.scenarios || {};
-  $('m-out').innerHTML = `${noBasis ? '<div class="panel">No headcount or actual spend yet. Run due diligence, or tell the rules the headcount or real spend figures.</div>' : ''}
-    <p class="note">Headcount ${K.emp != null ? esc(K.emp.toLocaleString('en-US')) + ', ' + esc(K.empSrc) : 'unknown'} · industry ${esc(INDN[K.ind])} · ${Object.keys(K.sig).length ? 'signals: ' + esc(Object.keys(K.sig).map((k) => SIGN[k]).join(', ')) : 'no signals applied'}</p>
-    <h3>Expected savings by category</h3>
-    <div>${K.rows.filter((r) => r.inc).map((r) => `<div class="row"><span>${esc(r.c.name)}</span><div class="bar"><span style="width:${r.sav / mx * 100}%"></span></div><span class="v">${money(r.sav)}</span></div>`).join('') || '<p class="note">No category has a spend basis yet.</p>'}</div>
-    <h3>Detail</h3>
-    <table class="stack"><thead><tr><th>Category</th><th>Spend basis</th><th class="num">Annual spend</th><th class="num">Savings %</th><th class="num">Savings / yr</th><th class="num">Client hours</th><th class="num">One-time cost</th></tr></thead><tbody>
-    ${K.rows.map((r) => `<tr><td>${esc(r.c.name)}${r.excluded ? '<small>Excluded by the rules</small>' : ''}</td><td>${esc(r.basis)}</td><td class="num">${full(r.spend)}</td><td class="num">${esc(num(r.c.savingsPct))}%</td><td class="num">${r.inc ? full(r.sav) : '–'}</td><td class="num">${r.inc ? r.hrs : '–'}</td><td class="num">${r.inc ? full(r.one) : '–'}</td></tr>`).join('')}
-    </tbody></table>
-    <h3>Investment</h3>
-    <div class="panel"><ul>
-      <li>Rampart's fee: $0. Vendors pay Rampart an admin fee on what members buy.</li>
-      <li>Client staff time: ${K.hours} hours (${K.base} for onboarding, the rest by category) at ${full(K.rate)} an hour = ${full(K.hours * K.rate)}.</li>
-      <li>One-time switching costs: ${full(K.one)}.</li>
-      <li>Total one-time investment: <b>${full(K.invest)}</b>, paid back in ${esc(payTxt(K.pay))} at expected savings of ${full(K.exp)} a year.</li>
-    </ul></div>
-    <p class="note">Scenarios multiply category savings by ${esc(num(sc.conservative) ?? 0.5)} (conservative), ${esc(num(sc.expected) ?? 1)} (expected) and ${esc(num(sc.stretch) ?? 1.25)} (stretch). Change any of this on the Savings rules tab.</p>`;
+/* ---------- justifications: where each headline figure comes from ---------- */
+const REVIEW = { ok: ['ok', 'Checked by your team'], no: ['warn', 'Rejected'] };
+// A research fact as evidence: its quote, source link and how far it was verified.
+function cite(f) {
+  if (!f) return '<span class="note">no fact recorded</span>';
+  const v = VER[f.verified] || ['', 'Not checked'], r = REVIEW[f.review];
+  return `<span class="cite">fact ${esc(f.id)}${f.quote ? ` · “${esc(f.quote)}”` : ` · ${esc(f.value)}`} · ${link(f.url, f.title || f.url)}${f.asOf ? ` · as of ${esc(f.asOf)}` : ''}
+    <span class="chip ${v[0]}">${esc(v[1])}</span>${r ? `<span class="chip ${r[0]}">${r[1]}</span>` : ''}</span>`;
+}
+// Where a rule value came from: the standard rulebook, or a change in this client's rules.
+const origin = (std, stdText, n) => std ? `<small>${esc(stdText)}</small>` : `<small class="chg">changed in rules v${esc(n)}</small>`;
+function whyCard(id, title, value, sub, body) {
+  return `<section class="why" id="why-${id}"><div class="why-hd"><span class="eb">${esc(title)}</span><b>${esc(value)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>${body}</section>`;
+}
+function renderMoney(R, K, E) {
+  const mx = Math.max(1, ...K.rows.map((r) => r.sav)), n = E.n;
+  if (!E.lines.length) {
+    $('m-out').innerHTML = '<div class="panel">No headcount or actual spend yet, so there are no figures to justify. Run due diligence, or tell the rules the headcount or real spend figures on the Savings rules tab.</div>';
+    return;
+  }
+  // Expected savings
+  const uses = (by) => E.lines.some((l) => l.by === by);
+  const count = (label, c, unit) => c ? `<li><b>${esc(label)} ${esc(c.value.toLocaleString('en-US'))}</b>${c.fromRules ? ` · <small class="chg">set in rules v${esc(n)}</small>` : ` · found by the research: ${cite(c.fact)}`}</li>` : '';
+  const indText = E.industrySrc === 'rules' ? `<small class="chg">set in rules v${esc(n)}</small>` : E.industrySrc === 'research' ? 'classified by the research'
+    : 'the research could not place it, so general figures are used. If you know the industry, set it on the Savings rules tab ("this is a retailer")';
+  const inputs = [
+    uses('employees') ? count('Headcount', E.headcount) : '',
+    uses('vehicles') ? count('Fleet vehicles', E.vehicles) : '',
+    uses('sites') || E.siteHours ? count('Sites', E.sites) : '',
+    uses('employees') ? `<li><b>Industry: ${esc(E.industry)}</b> · ${indText}. It sets the spend per employee in each category.</li>` : '',
+    ...E.signals.map((s) => `<li><b>${esc(s.name)}</b> · ${s.used ? 'raises the per-employee estimate in the categories it affects' : 'found, but no estimate uses it'}: ${cite(s.fact)}</li>`),
+  ].join('');
+  const stdText = (l) => l.by === 'vehicles' ? 'standard spend per vehicle' : l.by === 'sites' ? 'standard spend per site'
+    : E.industry === 'Other' ? 'standard figure, all industries' : `standard figure for ${E.industry}`;
+  const FALLBACK = { vehicles: 'fleet size unknown, so estimated from headcount', sites: 'number of sites unknown, so estimated from headcount' };
+  // Claude's independent estimate, as a sanity check on the formula.
+  const claudeCell = (l) => {
+    const c = l.claude;
+    if (!c) return `<td class="ce"><small>${E.hasEstimates ? 'no estimate' : 'run research again'}</small></td>`;
+    const r = c.ratio, gap = !c.gap ? '' : c.none ? '<span class="chip warn">Claude: does not apply</span>'
+      : `<span class="chip warn">${r > 1 ? (+r.toFixed(1)) + '× higher' : (+(1 / r).toFixed(1)) + '× lower'}: check</span>`;
+    return `<td class="ce"><b>${full(c.usd)}</b>${gap}<small title="${esc(c.basis)}">${esc(c.basis)}${c.facts.length ? ' (fact ' + c.facts.map((f) => esc(f.id)).join(', ') + ')' : ''}</small></td>`;
+  };
+  const rows = E.lines.map((l) => `<tr${l.claude && l.claude.gap ? ' class="gap"' : ''}><td>${esc(l.name)}</td><td class="num">${full(l.spend)}</td>
+    <td>${esc(spendHow(E, l))}${l.given ? `<small class="chg">set in rules v${esc(n)}</small>` : origin(l.rateStd, stdText(l), n)}${l.fallback ? `<small>${esc(FALLBACK[l.fallback] || '')}</small>` : ''}</td>
+    ${claudeCell(l)}
+    <td class="num">${esc(l.pct)}%${origin(l.pctStd, "Rampart's median savings", n)}</td><td class="num"><b>${full(l.sav)}</b></td></tr>`).join('');
+  const gaps = E.lines.filter((l) => l.claude && l.claude.gap).length;
+  const f = E.factors;
+  const sav = whyCard('sav', 'Expected savings', full(E.exp), 'a year', `
+    <p class="why-f">For each category: <b>annual spend × savings %</b>. Added up over ${E.lines.length} categor${E.lines.length === 1 ? 'y' : 'ies'} = ${full(E.total)}${f.expected !== 1 ? `, × ${esc(f.expected)} for the expected case` : ''}.</p>
+    ${inputs ? `<h4>Inputs</h4><ul class="why-in">${inputs}</ul>` : ''}
+    ${gaps ? `<p class="gapnote"><b>${gaps} categor${gaps === 1 ? 'y' : 'ies'}</b> where Claude's own estimate is more than 3× off the formula. Check the inputs before you rely on ${gaps === 1 ? 'it' : 'them'}, and if you know the real spend, give it on the Savings rules tab.</p>` : ''}
+    <div class="scroll"><table class="stack"><thead><tr><th>Category</th><th class="num">Annual spend</th><th>How the spend was set</th><th>Claude's estimate</th><th class="num">Savings %</th><th class="num">Savings a year</th></tr></thead><tbody>${rows}
+    <tr class="tot"><td>Total</td><td></td><td></td><td></td><td></td><td class="num"><b>${full(E.total)}</b></td></tr></tbody></table></div>
+    <p class="note">Claude's estimate is a cross-check made during the research from what it found about this company. It is not used in the totals.${E.hasEstimates ? '' : ' This research predates the cross-check: run due diligence again to get one.'}</p>
+    <p class="note">Conservative case: ${full(E.total)} × ${esc(f.conservative)} = ${full(E.cons)}. Stretch case: × ${esc(f.stretch)} = ${full(E.str)}.${E.left.length ? ' Not counted: ' + esc(E.left.map((l) => l.name + (l.excluded ? ' (left out in the rules)' : l.zero ? ` (standard figure is $0 for ${E.industry})` : ' (no spend figure yet)')).join(', ')) + '.' : ''}</p>`);
+  // One-time investment
+  const hrsRows = [`<tr><td>Onboarding</td><td class="num">${esc(E.base)} h${origin(E.baseStd, 'standard figure', n)}</td><td class="num"></td></tr>`,
+    E.siteHours ? `<tr><td>Rollout to ${esc(E.sites.value.toLocaleString('en-US'))} sites<small>${esc((E.sites.value - 1).toLocaleString('en-US'))} extra sites × ${esc(E.perSiteH)} h</small></td><td class="num">${esc(E.siteHours.toLocaleString('en-US'))} h${origin(E.perSiteHStd, 'standard hours per site', n)}</td><td class="num"></td></tr>` : '',
+    ...E.lines.filter((l) => l.hrs || l.one).map((l) => `<tr><td>${esc(l.name)}</td><td class="num">${esc(l.hrs)} h${origin(l.hrsStd, 'standard figure', n)}</td><td class="num">${l.one ? full(l.one) + '<small>switching cost</small>' : ''}</td></tr>`)].join('');
+  const inv = whyCard('inv', 'One-time client investment', full(E.invest), '', `
+    <p class="why-f"><b>(onboarding hours + rollout hours per site + hours per category) × hourly rate + switching costs.</b> Rampart's own fee is $0: vendors pay Rampart an admin fee on what members buy.</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Item</th><th class="num">Client staff hours</th><th class="num">One-time cost</th></tr></thead><tbody>${hrsRows}
+    <tr class="tot"><td>Staff time</td><td class="num">${esc(E.hours.toLocaleString('en-US'))} h × ${full(E.rate)} an hour${origin(E.rateStd, 'standard hourly cost', n)}</td><td class="num">${full(E.hours * E.rate)}</td></tr>
+    <tr><td>Switching costs</td><td></td><td class="num">${full(E.one)}</td></tr>
+    <tr><td>Rampart's fee</td><td></td><td class="num">$0</td></tr>
+    <tr class="tot"><td>Total</td><td></td><td class="num"><b>${full(E.invest)}</b></td></tr></tbody></table></div>
+    <p class="note">Hours and the hourly rate are planning figures. Replace them with the client's real figures by writing an instruction on the Savings rules tab.</p>`);
+  // Payback
+  const consPay = E.cons > 0 ? E.invest / (E.cons / 12) : null;
+  const pay = whyCard('pay', 'Payback', payTxt(E.pay), '', E.pay == null ? '<p class="why-f">No payback period until there are expected savings.</p>' : `
+    <p class="why-f"><b>one-time investment ÷ expected savings a month</b></p>
+    <p class="why-calc">${full(E.invest)} ÷ (${full(E.exp)} ÷ 12 = ${full(E.exp / 12)} a month) = ${esc(payExact(E.pay))}</p>
+    ${consPay != null ? `<p class="note">At the conservative case (${full(E.cons)} a year), payback would be ${esc(payExact(consPay))}.</p>` : ''}`);
+  $('m-out').innerHTML = `<p class="note">How each headline figure is worked out, and where every input comes from. The numbers are calculated in code from savings rules v${esc(n)}, never by the AI.</p>
+    ${sav}${inv}${pay}
+    <h3>Savings by category at a glance</h3>
+    <div>${E.lines.map((l) => `<div class="row"><span>${esc(l.name)}</span><div class="bar"><span style="width:${l.sav / mx * 100}%"></span></div><span class="v">${money(l.sav)}</span></div>`).join('')}</div>`;
 }
 function renderWF() {
   const w = st.data.wf, W = w && w.result;
@@ -192,9 +261,20 @@ function renderWF() {
     <div><h3>Risks</h3><ul>${(W.risks || []).map((r) => `<li><b>${esc(r.risk)}</b> ${esc(r.mitigation)}</li>`).join('')}</ul></div></div>
     ${W.firstEmail ? `<h3>First email</h3><pre>${esc(W.firstEmail)}</pre><button id="wf-copy">Copy email</button>` : ''}`;
 }
+// What a category's spend is estimated from, as rulesTable shows it. Rules saved
+// before drivers existed use the standard rulebook's driver and rates.
+function driverText(k, c) {
+  const d = DEFAULT_RULES.categories[k] || {}, driver = c.driver || d.driver || 'employees';
+  if (driver === 'vehicles') return `${full(num(c.perVehicle) ?? num(d.perVehicle) ?? 0)} per vehicle`;
+  if (driver === 'sites') return `${full(num(c.perSite) ?? num(d.perSite) ?? 0)} per site`;
+  return 'per employee, by industry';
+}
 function rulesTable(R) {
-  return `<table class="stack"><thead><tr><th>Category</th><th>In</th><th class="num">Savings %</th><th class="num">Actual spend</th><th class="num">Hours</th><th class="num">One-time</th></tr></thead><tbody>${Object.entries(R.categories || {}).map(([k, c]) => `<tr><td>${esc(c.name)}<small>${esc(c.integration || '')}</small></td><td>${c.include === false ? 'No' : 'Yes'}</td><td class="num">${esc(num(c.savingsPct))}%</td><td class="num">${R.spendOverrides && num(R.spendOverrides[k]) != null ? full(num(R.spendOverrides[k])) : 'estimate'}</td><td class="num">${esc(num(c.hours) ?? 0)}</td><td class="num">${full(num(c.oneTimeCost) || 0)}</td></tr>`).join('')}</tbody></table>
-    <div class="panel"><ul><li>Hourly cost of client staff: ${full(num(R.hourlyRate) || 0)}</li><li>Base onboarding hours: ${esc(num(R.baseOnboardingHours) ?? 0)}</li><li>Headcount: ${num(R.headcountOverride) != null ? esc(num(R.headcountOverride).toLocaleString('en-US')) + ' (set in the rules)' : 'from due diligence'}</li><li>Scenarios: conservative ${esc(num(R.scenarios && R.scenarios.conservative) ?? '')}, expected ${esc(num(R.scenarios && R.scenarios.expected) ?? '')}, stretch ${esc(num(R.scenarios && R.scenarios.stretch) ?? '')}</li></ul>${(R.notes || []).length ? '<h3>Notes</h3><ul>' + R.notes.map((n) => `<li>${esc(n)}</li>`).join('') + '</ul>' : ''}</div>`;
+  const cnt = (v, unit) => num(v) != null ? `${esc(num(v).toLocaleString('en-US'))} ${unit} (set in the rules)` : 'from due diligence';
+  return `<table class="stack"><thead><tr><th>Category</th><th>In</th><th class="num">Savings %</th><th>Spend estimated</th><th class="num">Actual spend</th><th class="num">Hours</th><th class="num">One-time</th></tr></thead><tbody>${Object.entries(R.categories || {}).map(([k, c]) => `<tr><td>${esc(c.name)}<small>${esc(c.integration || '')}</small></td><td>${c.include === false ? 'No' : 'Yes'}</td><td class="num">${esc(num(c.savingsPct))}%</td><td>${esc(driverText(k, c))}</td><td class="num">${R.spendOverrides && num(R.spendOverrides[k]) != null ? full(num(R.spendOverrides[k])) : 'estimate'}</td><td class="num">${esc(num(c.hours) ?? 0)}</td><td class="num">${full(num(c.oneTimeCost) || 0)}</td></tr>`).join('')}</tbody></table>
+    <div class="panel"><ul><li>Hourly cost of client staff: ${full(num(R.hourlyRate) || 0)}</li><li>Base onboarding hours: ${esc(num(R.baseOnboardingHours) ?? 0)}, plus ${esc(num(R.onboardingHoursPerSite) ?? DEFAULT_RULES.onboardingHoursPerSite)} per extra site</li>
+      <li>Headcount: ${cnt(R.headcountOverride, 'employees')}</li><li>Sites: ${cnt(R.sitesOverride, 'sites')}</li><li>Fleet vehicles: ${cnt(R.vehiclesOverride, 'vehicles')}</li>
+      <li>Industry: ${INDN[R.industryOverride] ? esc(INDN[R.industryOverride]) + ' (set in the rules)' : 'from due diligence'}</li><li>Scenarios: conservative ${esc(num(R.scenarios && R.scenarios.conservative) ?? '')}, expected ${esc(num(R.scenarios && R.scenarios.expected) ?? '')}, stretch ${esc(num(R.scenarios && R.scenarios.stretch) ?? '')}</li></ul>${(R.notes || []).length ? '<h3>Notes</h3><ul>' + R.notes.map((n) => `<li>${esc(n)}</li>`).join('') + '</ul>' : ''}</div>`;
 }
 function pendingHTML(P, scope) {
   return `<div class="panel pend"><h3 style="margin-top:0">Proposed change</h3><p>${esc(P.summary || '')}</p>
@@ -230,10 +310,11 @@ const usd = (n) => '$' + (n < 1 ? n.toFixed(2) : String(n));
 const tok = (n) => n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n || 0);
 function usageLine(U) {
   if (!U) return '';
+  // Runs saved since the cost log was added carry the server's cost; older ones are estimated here.
   const m = mdl(U.model), fee = (st.set && st.set.searchFee) || 0.01;
-  const cost = m ? (U.input_tokens * m.input + U.output_tokens * m.output) / 1e6 + (U.web_search_requests || 0) * fee : null;
+  const cost = U.cost != null ? U.cost : m ? (U.input_tokens * m.input + U.output_tokens * m.output) / 1e6 + (U.web_search_requests || 0) * fee : null;
   const cap = U.max_searches ? ` of ${U.max_searches}` : '';
-  return `<p class="note">This run: ${esc(mname(U.model))} · ${esc(U.web_search_requests || 0)}${esc(cap)} searches · ${esc(U.web_fetch_requests || 0)} pages fetched · ${esc(tok(U.input_tokens))} input and ${esc(tok(U.output_tokens))} output tokens${cost != null ? ` · about ${esc('$' + cost.toFixed(2))}` : ''}</p>`;
+  return `<p class="note">This run: ${esc(mname(U.model))} · ${esc(U.web_search_requests || 0)}${esc(cap)} searches · ${esc(U.web_fetch_requests || 0)} pages fetched · ${esc(tok(U.input_tokens))} input and ${esc(tok(U.output_tokens))} output tokens${cost != null ? ` · about ${esc('$' + cost.toFixed(2))}${U.costEstimated ? ' (estimated from totals)' : ''}` : ''}</p>`;
 }
 function renderLimits() {
   if (!st.set) return;
@@ -280,6 +361,43 @@ $('setf').addEventListener('submit', async (e) => {
   b.disabled = !st.set.canEdit;
 });
 
+/* ---------- API costs ---------- */
+const usd2 = (n) => n == null ? '–' : '$' + (n > 0 && n < 0.01 ? n.toFixed(4) : n.toFixed(2));
+const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+const KIND = { research: 'Due diligence', workflow: 'Integration workflow', rules: 'Rule draft', 'team-rules': 'Team rulebook draft' };
+const STATUS = { stopped: 'Stopped', error: 'Failed' };
+function renderCosts() {
+  const C = st.costs; if (!C) return;
+  $('c-figs').innerHTML = [
+    [usd2(C.month), 'this month', 1],
+    [usd2(C.all), `all time, ${C.count} call${C.count === 1 ? '' : 's'}`],
+    [C.researchCount ? usd2(C.researchAvg) : '–', C.researchCount ? `average research run, over ${C.researchCount}` : 'average research run'],
+  ].map(([v, l, h]) => `<div class="fig"><b${h ? ' class="hot"' : ''}>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+  const known = new Set(st.clients.map((c) => c.id));
+  const rows = C.calls.map((k) => `<tr>
+    <td>${esc(when(k.at))}</td>
+    <td>${k.clientId && known.has(k.clientId) ? `<a href="#c-${esc(k.clientId)}">${esc(k.clientName)}</a>` : esc(k.clientName || '')}</td>
+    <td>${esc(KIND[k.kind] || k.kind)}${STATUS[k.status] ? ` <span class="chip warn">${STATUS[k.status]}</span>` : ''}</td>
+    <td>${esc(mname(k.model))}</td>
+    <td class="num">${k.kind === 'research' ? `${esc(k.searches)} / ${esc(k.fetches)}` : '–'}</td>
+    <td class="num">${esc(tok(k.inputTokens + k.cacheRead + k.cacheWrite))} / ${esc(tok(k.outputTokens))}</td>
+    <td class="num"><b>${k.estimated && k.cost != null ? '≈ ' : ''}${esc(usd2(k.cost))}</b></td>
+    <td>${esc(k.user || '')}</td></tr>`).join('');
+  $('c-list').innerHTML = C.calls.length
+    ? `<div class="scroll"><table class="stack costs"><thead><tr><th>When</th><th>Prospect</th><th>Action</th><th>Model</th><th class="num">Searches / pages</th><th class="num">Tokens in / out</th><th class="num">Cost</th><th>By</th></tr></thead><tbody>${rows}</tbody></table></div>
+       ${C.calls.some((k) => k.estimated) ? '<p class="note">≈ Estimated from a run\'s totals: these runs happened before the cost log, so their cost could not be worked out request by request. For Claude Haiku 5.5, this assumes the higher price for long requests, so the real cost may be lower.</p>' : ''}
+       ${C.unpriced ? `<p class="note">${C.unpriced} call${C.unpriced === 1 ? '' : 's'} used a model with no known price and ${C.unpriced === 1 ? 'is' : 'are'} not in the totals.</p>` : ''}
+       ${C.calls.length < C.count ? `<p class="note">Showing the latest ${C.calls.length} of ${C.count} calls. The totals include all of them.</p>` : ''}`
+    : '<div class="panel">No Claude calls yet. Costs appear here after the first research run, workflow or rule draft.</div>';
+  labelCells();
+}
+function costsCsv() {
+  const q = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const head = ['time', 'prospect', 'action', 'status', 'model', 'searches', 'page_fetches', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'cost_usd', 'user'];
+  const lines = st.costs.calls.map((k) => [new Date(k.at).toISOString(), k.clientName, KIND[k.kind] || k.kind, k.status, k.model, k.searches, k.fetches, k.inputTokens, k.outputTokens, k.cacheRead, k.cacheWrite, k.cost == null ? '' : k.cost.toFixed(4), k.user].map(q).join(','));
+  return [head.join(','), ...lines].join('\n') + '\n';
+}
+
 /* ---------- actions ---------- */
 async function saveVersion(rules, instruction, summary, diff) {
   const { n } = await api(`/clients/${st.cid}/rules`, { body: { rules, instruction, summary, diff } });
@@ -294,6 +412,7 @@ async function draft(scope) {
     const P = await api(isB ? '/team-rulebook/draft' : `/clients/${cid}/rules/draft`, { body: { instruction } });
     if (isB) st.bpending = P; else if (cid === st.cid) st.pending = P;
     stat.textContent = P.diff.length ? 'Check the edits below, then save.' : 'No edits proposed.';
+    if (!isB && cid === st.cid) loadClient(cid); // the draft adds to this prospect's API cost
   } catch (e) { stat.textContent = e.message; }
   btn.disabled = false; renderRules(); labelCells();
 }
@@ -317,6 +436,11 @@ document.addEventListener('click', async (e) => {
   try {
     if (d.open) location.hash = 'c-' + d.open;
     else if (d.tab) { st.tab = d.tab; localStorage.setItem('dd-tab', d.tab); renderWS(); }
+    else if (d.why) {
+      st.tab = 'money'; localStorage.setItem('dd-tab', 'money'); renderWS();
+      const card = $('why-' + d.why);
+      if (card) { card.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash'); }
+    }
     else if (b.id === 'dd-run' || b.id === 'wf-run') { const k = b.id.slice(0, 2); b.disabled = true; watch(await api(`/clients/${st.cid}/${k === 'dd' ? 'dd' : 'workflow'}`, { body: {} })); }
     else if (b.id === 'dd-stop' || b.id === 'wf-stop') { const p = st.polls[b.id.slice(0, 2)]; if (p) await api(`/jobs/${p.id}/cancel`, { body: {} }); }
     else if (b.id === 'wf-copy') copy(st.data.wf.result.firstEmail || '');
@@ -331,6 +455,8 @@ document.addEventListener('click', async (e) => {
     else if (b.id === 'r-rebase') await saveVersion(st.team ? st.team.current.rules : DEFAULT_RULES, 'Reset to the current team rulebook.', 'Copied from the team rulebook', []);
     else if (b.id === 'r-export') { const V = activeVersion(); download(`rampart-rules-${slug(st.data.client.name)}-v${V.n}.json`, JSON.stringify(V.rules, null, 2), 'application/json'); }
     else if (b.id === 'b-export') download('rampart-team-rulebook.json', JSON.stringify(st.team.current.rules, null, 2), 'application/json');
+    else if (b.id === 'c-refresh') { await loadCosts(); toast('Updated'); }
+    else if (b.id === 'c-export' && st.costs) download(`rampart-api-costs-${new Date().toISOString().slice(0, 10)}.csv`, costsCsv(), 'text/csv');
     else if (b.id === 'p-copy') copy($('p-out').textContent);
     else if (b.id === 'p-dl') download(`rampart-proposal-${slug(st.data.client.name)}.md`, $('p-out').textContent, 'text/markdown');
     else if (b.id === 'del') {

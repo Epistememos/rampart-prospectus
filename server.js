@@ -42,6 +42,22 @@ api.post('/clients', (req, res) => {
 api.get('/clients/:id', (req, res) => { const c = need(req, res); if (c) res.json({ ...c, jobs: clientJobs(req.params.id).map(view) }); });
 api.delete('/clients/:id', (req, res) => { if (need(req, res)) { store.deleteClient(req.params.id); res.json({ ok: true }); } });
 
+// Runs one Claude call and records what it used in the API cost log, whether it
+// succeeds, fails or is stopped. Calls that used nothing (for example a rejected
+// API key) are not logged.
+async function metered({ kind, req, clientId, clientName, signal }, fn) {
+  const usage = {};
+  let status = 'error';
+  try { const out = await fn(usage); status = 'done'; return out; }
+  catch (e) { if (signal && signal.aborted) status = 'stopped'; throw e; }
+  finally {
+    if (usage.input_tokens || usage.output_tokens || usage.web_search_requests) {
+      try { store.logCall({ kind, user: req.user.name, clientId, clientName, status, usage }); }
+      catch (e) { console.error('[costs] could not log a call:', e.message); }
+    }
+  }
+}
+
 // Due diligence
 api.post('/clients/:id/dd', (req, res) => {
   const data = need(req, res); if (!data) return;
@@ -51,7 +67,8 @@ api.post('/clients/:id/dd', (req, res) => {
     kind: 'dd', clientId: client.id, user: req.user.name,
     run: async ({ signal, progress }) => {
       progress(`Starting research on ${client.name} (up to ${S.maxSearches} searches and ${S.maxFetches} page fetches)`);
-      const out = await runDueDiligence({ name: client.name, website: client.website, model: S.researchModel, maxSearches: S.maxSearches, maxFetches: S.maxFetches, signal, progress });
+      const out = await metered({ kind: 'research', req, clientId: client.id, clientName: client.name, signal }, (usage) =>
+        runDueDiligence({ name: client.name, website: client.website, model: S.researchModel, maxSearches: S.maxSearches, maxFetches: S.maxFetches, signal, progress, usage }));
       progress(`Found ${out.result.facts.length} facts. Checking each source page…`);
       const verification = await verifyFacts(out.result.facts, out.sources);
       if (signal.aborted) throw new Error('Stopped.');
@@ -77,7 +94,8 @@ api.post('/clients/:id/workflow', (req, res) => {
     run: async ({ signal, progress }) => {
       progress('Planning the integration…');
       const K = calc(v.rules, data.dd);
-      const result = await buildWorkflow({ client: data.client, rules: v.rules, dd: data.dd, K, model: store.getSettings().writingModel, signal });
+      const result = await metered({ kind: 'workflow', req, clientId: data.client.id, clientName: data.client.name, signal }, (usage) =>
+        buildWorkflow({ client: data.client, rules: v.rules, dd: data.dd, K, model: store.getSettings().writingModel, signal, usage }));
       store.saveWF(req.params.id, { result, user: req.user.name, rulesN: v.n });
       progress('Done.');
     },
@@ -91,7 +109,8 @@ api.post('/clients/:id/rules/draft', wrap(async (req, res) => {
   const instruction = String(req.body.instruction || '').trim().slice(0, 4000);
   if (!instruction) return res.status(400).json({ error: 'Write an instruction first.' });
   const v = store.activeVersion(req.params.id);
-  const d = await draftRuleChange({ rules: v.rules, instruction, who: data.client.name, model: store.getSettings().writingModel });
+  const d = await metered({ kind: 'rules', req, clientId: data.client.id, clientName: data.client.name }, (usage) =>
+    draftRuleChange({ rules: v.rules, instruction, who: data.client.name, model: store.getSettings().writingModel, usage }));
   const { next, diff, errs } = applyOps(v.rules, d.ops);
   res.json({ baseN: v.n, instruction, summary: d.summary, questions: d.questions, diff, errs, next });
 }));
@@ -114,7 +133,8 @@ api.post('/team-rulebook/draft', requireAdmin, wrap(async (req, res) => {
   const instruction = String(req.body.instruction || '').trim().slice(0, 4000);
   if (!instruction) return res.status(400).json({ error: 'Write an instruction first.' });
   const cur = store.teamRulebook();
-  const d = await draftRuleChange({ rules: cur.rules, instruction, who: 'any new client', model: store.getSettings().writingModel });
+  const d = await metered({ kind: 'team-rules', req, clientName: 'Team rulebook' }, (usage) =>
+    draftRuleChange({ rules: cur.rules, instruction, who: 'any new client', model: store.getSettings().writingModel, usage }));
   const { next, diff, errs } = applyOps(cur.rules, d.ops);
   res.json({ baseN: cur.n, instruction, summary: d.summary, questions: d.questions, diff, errs, next });
 }));
@@ -140,6 +160,9 @@ api.post('/settings', requireAdmin, (req, res) => {
   if (!Number.isInteger(mf) || mf < L.fetches.min || mf > L.fetches.max) return res.status(400).json({ error: `Page fetches per run must be a whole number from ${L.fetches.min} to ${L.fetches.max}.` });
   res.json(store.saveSettings({ researchModel: b.researchModel, writingModel: b.writingModel, maxSearches: ms, maxFetches: mf }, req.user.name));
 });
+
+// API cost log: every Claude call with its approximate cost, newest first
+api.get('/costs', (req, res) => res.json(store.costs()));
 
 // Jobs
 api.get('/jobs/:id', (req, res) => { const j = getJob(req.params.id); if (!j) return res.status(404).json({ error: 'Job not found.' }); res.json(view(j)); });

@@ -15,7 +15,8 @@ flowchart LR
 
 - **Researches** headcount, sites, fleet, vendors, leaders and news. Every fact has a source link and a quote.
 - **Checks** each source page for the quote. Reps mark facts checked or reject them.
-- **Prices** the deal from the client's savings rules. The numbers are calculated in code, never by the AI.
+- **Prices** the deal from the client's savings rules and the company's own drivers: industry, headcount, sites and fleet. The numbers are calculated in code, never by the AI.
+- **Justifies** every figure: click savings, investment or payback to see the formula, each input and its source. Claude's own estimate sits alongside as a cross-check, and big disagreements are flagged.
 - **Updates rules** from plain words ("parcel spend is $240k with UPS"). You approve the edits, and each change is saved as a new version.
 - **Drafts** the integration workflow, a first email and a proposal.
 
@@ -49,7 +50,7 @@ All data lives in one file, `data/deal-desk.db`. Back it up.
 | Research one prospect | $1–2 |
 | Workflow or rule draft | A few cents |
 
-Admins pick the Claude model and cap web searches per run on the **Settings** page. Each research run shows what it actually cost.
+Admins pick the Claude model and cap web searches per run on the **Settings** page. The **API costs** page lists every Claude call with its cost, with totals for the month, and downloads as CSV.
 
 ## Code map
 

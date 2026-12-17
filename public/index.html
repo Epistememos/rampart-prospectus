@@ -29,6 +29,7 @@
 <div id="shell" hidden>
 <header class="top">
 <a class="brand" href="#"><img src="/brand/logo-ink.png" alt="Rampart Purchasing" width="119" height="28"><span>Deal desk</span></a>
+<a class="navlink" href="#costs" id="nav-costs">API costs</a>
 <a class="navlink" href="#settings" id="nav-set">Settings</a>
 <span class="who" id="who"></span><button class="q" id="logout">Sign out</button>
 </header>
@@ -140,6 +141,18 @@
 </div>
 
 <details class="danger"><summary>Delete this prospect</summary><p class="note">Removes its research, workflow and every rules version for everyone.</p><button id="del">Delete prospect</button></details>
+</section>
+
+<section id="costs" hidden>
+<div class="band">
+<span class="eb">API costs</span>
+<h1>What Claude has cost</h1>
+<p class="sub">Every Claude call the desk has made, with its approximate cost. Your Anthropic Console invoice is the final word.</p>
+<div class="figs" id="c-figs"></div>
+</div>
+<div class="btns"><button id="c-refresh">Refresh</button><button id="c-export">Download as CSV</button><span class="status" id="c-status"></span></div>
+<p class="note">Cost = tokens at list prices for the model that answered, plus 1¢ per web search. Stopped and failed research runs are included, because their tokens are billed too.</p>
+<div id="c-list"></div>
 </section>
 
 <section id="settings" hidden>
