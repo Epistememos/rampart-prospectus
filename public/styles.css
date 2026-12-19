@@ -49,6 +49,17 @@ header.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:
 .mainnav{display:flex;align-items:center;gap:24px;min-width:0;overflow-x:auto;scrollbar-width:none}
 .mainnav .navlink{flex:none}
 header.top .who,#logout{flex:none;white-space:nowrap}
+.mainnav .navlink{white-space:nowrap}
+/* Hamburger menu, used only when the nav cannot fit (set by fitNav in app.js). */
+.menubtn{display:none;flex:none;align-items:center;justify-content:center;width:44px;height:44px;min-height:0;padding:0;border-radius:8px;background:transparent;color:var(--t1)}
+.menubtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+header.top.compact .menubtn{display:inline-flex}
+header.top.compact .mainnav{display:none}
+header.top.compact.open .menubtn{background:var(--card);border-color:var(--g)}
+header.top.compact.open .mainnav{display:flex;flex-direction:column;align-items:stretch;gap:2px;position:absolute;top:calc(var(--top) - 4px);right:var(--px);min-width:240px;padding:8px;overflow:visible;background:var(--card);border:1px solid var(--rule);border-radius:var(--rc);box-shadow:var(--shd),0 12px 32px rgba(20,22,17,.12);z-index:30}
+header.top.compact.open .mainnav .navlink{padding:11px 14px;border:0;border-radius:6px;font-size:16px}
+header.top.compact.open .mainnav .navlink:hover{background:var(--bone)}
+header.top.compact.open .mainnav .navlink[aria-current=page]{background:var(--g-wash);color:var(--g)}
 
 /* ---------- layout ---------- */
 .app{display:grid;grid-template-columns:320px minmax(0,1fr);min-height:calc(100% - var(--top))}
@@ -137,7 +148,19 @@ textarea.code{font:14px/1.5 var(--mono);min-height:320px}
 #clist button[aria-current=true]{background:var(--card);border-color:var(--line);box-shadow:var(--sh),inset 3px 0 0 var(--g)}
 
 /* ---------- tabs ---------- */
-.tabs{display:flex;gap:32px;box-shadow:inset 0 -1px 0 var(--line2);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;margin:0 0 28px;padding-top:12px}
+/* One row of tabs; when they do not fit, a menu button (set by fitTabs in app.js). */
+.tabbar{position:relative;margin:0 0 28px;padding-top:12px}
+.tabs{display:flex;gap:32px;flex-wrap:nowrap;overflow:hidden;box-shadow:inset 0 -1px 0 var(--line2)}
+.tabmenu{display:none;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:52px;padding:12px 16px;border-radius:var(--r);background:var(--card);font-size:16px;font-weight:500;color:var(--t1)}
+.tabmenu svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s var(--ease)}
+.tabbar.compact .tabmenu{display:flex}
+.tabbar.compact .tabs{display:none}
+.tabbar.compact.open .tabmenu{border-color:var(--g)}
+.tabbar.compact.open .tabmenu svg{transform:rotate(180deg)}
+.tabbar.compact.open .tabs{display:flex;flex-direction:column;gap:2px;position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:15;padding:8px;background:var(--card);border:1px solid var(--rule);border-radius:var(--rc);box-shadow:var(--shd),0 12px 32px rgba(20,22,17,.12)}
+.tabbar.compact.open .tabs button{min-height:44px;padding:10px 14px;border:0;border-radius:6px;text-align:left}
+.tabbar.compact.open .tabs button:hover{background:var(--bone)}
+.tabbar.compact.open .tabs button[aria-selected=true]{background:var(--g-wash);color:var(--g);font-weight:500}
 .tabs button{flex:none;min-height:52px;padding:12px 0;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--t2);font-size:16px}
 .tabs button:hover:not(:disabled){background:none;color:var(--t1);border-color:var(--line2)}
 .tabs button:active:not(:disabled){transform:none}
@@ -312,6 +335,77 @@ tr.flash td{animation:rowflash 1.6s var(--ease)}
 .g-list button{display:block;width:100%;text-align:left;border:0;border-radius:6px;padding:8px 10px;min-height:0;font-weight:400;line-height:21px}
 .g-list button small{display:block;color:rgba(243,239,230,.55);font-size:12.5px}
 
+/* ---------- live call coach ---------- */
+.call-setup{max-width:760px}
+.call-setup fieldset{border:0;padding:0;margin:20px 0 0}
+.call-setup legend{font-size:14px;font-weight:500;color:var(--t2);margin-bottom:8px;padding:0}
+.opt{display:flex;gap:12px;align-items:flex-start;margin:0 0 10px;padding:14px 16px;border:1px solid var(--line2);border-radius:var(--r);background:var(--card);font-size:15px;line-height:22px;font-weight:400;color:var(--t1);cursor:pointer}
+.opt:has(input:checked){border-color:var(--g);box-shadow:inset 0 0 0 1px var(--g)}
+.opt input{width:18px;height:18px;min-height:0;margin:2px 0 0;flex:none;accent-color:var(--g)}
+.opt b{font-weight:500}
+.opt.consent{margin-top:20px;background:var(--bone);border-color:transparent}
+.call-bar{position:sticky;top:var(--top);z-index:5;display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;padding:12px 16px;margin:0 0 20px;background:var(--g-deep);color:#f3efe6;border-radius:var(--rc)}
+.call-bar .note{color:rgba(243,239,230,.75)}
+.call-bar .call-msg{flex:1;min-width:10em}
+.call-bar button{min-height:40px;padding:8px 16px}
+.call-bar button.pri{background:#f3efe6;color:var(--g-deep);border-color:#f3efe6}
+.rec{display:inline-flex;align-items:center;gap:8px;font-weight:500}
+.rec i,.call-pill i{width:10px;height:10px;border-radius:50%;background:#e5533d;box-shadow:0 0 0 0 rgba(229,83,61,.6);animation:recpulse 1.6s infinite}
+@keyframes recpulse{0%{box-shadow:0 0 0 0 rgba(229,83,61,.6)}70%{box-shadow:0 0 0 9px rgba(229,83,61,0)}100%{box-shadow:0 0 0 0 rgba(229,83,61,0)}}
+.call-clock{font-variant-numeric:tabular-nums;font-weight:500;font-size:18px}
+.lv{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:rgba(243,239,230,.85)}
+.meter{width:64px;height:6px;border-radius:3px;background:rgba(243,239,230,.18);overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:#7cd4b8;transition:width .08s linear}
+.call-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:32px;align-items:start}
+.call-grid h3{margin-top:0}
+.call-side h3{margin-top:28px}
+.call-side>h3:first-child{margin-top:0}
+.tx{max-height:min(62vh,640px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:var(--rc);padding:12px 18px;box-shadow:var(--sh)}
+.tx-l{display:grid;grid-template-columns:3.2em 5.2em minmax(0,1fr);gap:8px;margin:0;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px;line-height:23px;max-width:none}
+.tx-l:last-child{border-bottom:0}
+.tx-l span{color:var(--t3);font-size:13px;font-variant-numeric:tabular-nums}
+.tx-l b{font-weight:500;color:var(--t2)}
+.tx-l[data-w=prospect] b{color:var(--g)}
+.fit{background:var(--card);border:1px solid var(--line);border-radius:var(--rc);box-shadow:var(--sh);padding:18px 20px}
+.fit-hd{display:flex;align-items:center;gap:16px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.fit-hd b{font-size:46px;line-height:48px;font-weight:500;letter-spacing:-.03em;color:var(--g);font-variant-numeric:tabular-nums}
+.fit-hd span{font-size:14px;line-height:20px;color:var(--t2)}
+.fit-list{list-style:none;margin:0;padding:0}
+.fit-list li{display:grid;grid-template-columns:5.2em minmax(0,1fr);column-gap:12px;padding:8px 0;border-bottom:1px solid var(--line);margin:0}
+.fit-list li:last-child{border-bottom:0}
+.fit-list b{font-weight:500;font-size:15px}
+.fit-list q,.fit-list small{grid-column:2;font-size:13.5px;line-height:20px;color:var(--t2)}
+.fit-list small{color:var(--t3)}
+.lvl{grid-row:span 3;align-self:start;text-align:center;font-size:12.5px;font-weight:500;line-height:22px;border-radius:var(--r);background:var(--bone);color:var(--t3)}
+.lvl[data-l=weak]{background:var(--warn-bg);color:var(--warn)}
+.lvl[data-l=fair]{background:#f3ead0;color:#7a5a12}
+.lvl[data-l=strong]{background:var(--g);color:#fafafa}
+.tips{list-style:none;margin:0;padding:0}
+.tip{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--line2);border-radius:var(--r);padding:12px 14px;margin:0 0 10px;box-shadow:var(--sh)}
+.tip.new{border-left-color:var(--g);animation:tipin .5s var(--ease)}
+@keyframes tipin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.tip p{margin:4px 0;font-size:15.5px;line-height:23px;max-width:none}
+.tip small{display:block;color:var(--t3);font-size:13px;line-height:19px}
+.tk{display:inline-block;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--t2)}
+.tip[data-k=answer] .tk{color:var(--g)}
+.tip[data-k=caution] .tk{color:var(--warn)}
+.tip[data-k=close] .tk{color:#7a5a12}
+.heard{list-style:none;padding:0;margin:0}
+.heard li{margin:0 0 8px;font-size:14.5px;line-height:21px}
+.heard q{display:block;color:var(--t2);font-size:13.5px}
+.call-h{margin-top:40px}
+.call-past{background:var(--card);border:1px solid var(--line);border-radius:var(--rc);padding:0 20px;margin:0 0 12px;box-shadow:var(--sh)}
+.call-past>summary{padding:16px 20px;cursor:pointer;line-height:24px}
+.call-past>summary .cp-h{flex:1;min-width:0}
+.call-past>summary .note{display:block;font-weight:400;margin-top:2px}
+.call-past[open]>summary{border-bottom:1px solid var(--line);margin-bottom:8px}
+.call-past>details{margin:16px 0}
+.rule-q{padding:10px 14px;background:var(--bone);border-radius:var(--r);max-width:none}
+.call-pill{position:fixed;right:24px;bottom:24px;z-index:25;display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:10px 16px;border:0;border-radius:999px;background:var(--g-deep);color:#f3efe6;font-weight:500;box-shadow:0 8px 24px rgba(20,22,17,.25)}
+.call-pill span{color:#9fe0cb;text-decoration:underline;text-underline-offset:3px}
+.call-pill:hover:not(:disabled){background:var(--g-dk);color:#f3efe6}
+@media(prefers-reduced-motion:reduce){.rec i,.call-pill i,.tip.new{animation:none}}
+
 /* ---------- savings bars ---------- */
 .row{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) minmax(0,7em);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .row .v{text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
@@ -397,6 +491,7 @@ table.costs td:nth-child(2){white-space:normal;min-width:10em}
   #t-rules .split{grid-template-columns:minmax(0,1fr);gap:16px}
 }
 @media(max-width:1100px){
+  .call-grid{grid-template-columns:minmax(0,1fr)}
   .band.art{grid-template-columns:minmax(0,1fr)}
   .plate{grid-column:1;grid-row:auto;order:9;margin-top:32px;max-width:560px}
   #graph .band{grid-template-columns:minmax(0,1fr)}

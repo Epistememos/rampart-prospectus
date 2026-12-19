@@ -30,7 +30,7 @@
 <div id="shell" hidden>
 <header class="top">
 <a class="brand" href="#prospects"><img src="/brand/logo-ink.png" alt="Rampart Purchasing" width="119" height="28"><span>Deal desk</span></a>
-<nav class="mainnav" aria-label="Main">
+<nav class="mainnav" id="mainnav" aria-label="Main">
 <a class="navlink" href="#prospects" id="nav-pros">Prospects</a>
 <a class="navlink" href="#graph" id="nav-graph">Relationships</a>
 <a class="navlink" href="#kb" id="nav-kb">Rampart knowledge</a>
@@ -38,6 +38,7 @@
 <a class="navlink" href="#settings" id="nav-set">Settings</a>
 </nav>
 <span class="who" id="who"></span><button class="q" id="logout">Sign out</button>
+<button type="button" class="menubtn" id="menubtn" aria-expanded="false" aria-controls="mainnav" aria-label="Menu"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg></button>
 </header>
 <div class="app">
 <aside>
@@ -85,13 +86,17 @@
 <p class="meta" id="w-meta"></p>
 <div class="figs" id="w-figs"></div>
 </div>
-<div class="tabs" role="tablist" aria-label="Prospect workspace">
+<div class="tabbar" id="tabbar">
+<button type="button" class="tabmenu" id="tabmenu" aria-expanded="false" aria-controls="ws-tabs"><span id="tabmenu-label">Due diligence</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
+<div class="tabs" id="ws-tabs" role="tablist" aria-label="Prospect workspace">
 <button role="tab" data-tab="dd" aria-selected="true">Due diligence</button>
 <button role="tab" data-tab="money" aria-selected="false">Savings and investment</button>
 <button role="tab" data-tab="wf" aria-selected="false">Approach and workflow</button>
 <button role="tab" data-tab="rules" aria-selected="false">Savings rules</button>
 <button role="tab" data-tab="prop" aria-selected="false">Proposal</button>
 <button role="tab" data-tab="rel" aria-selected="false">Relations</button>
+<button role="tab" data-tab="call" aria-selected="false">Live call</button>
+</div>
 </div>
 
 <div class="tab on" id="t-dd">
@@ -155,6 +160,25 @@
 <div class="btns"><button class="go" id="rel-run"><span>Check our database for relations</span><span class="tile" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span></button><a class="navlink" id="rel-graph" href="#graph">View in the relationship graph</a><span class="status" id="rel-status" role="status"></span></div>
 <p class="note" id="rel-note"></p>
 <div id="rel-out"></div>
+</div>
+
+<div class="tab" id="t-call">
+<form id="call-setup" class="call-setup" autocomplete="off">
+<h2>Live call coach</h2>
+<p class="note">While you talk, the call is transcribed on this computer by Whisper (the audio never leaves it), and Claude reads the transcript to suggest what to ask or answer next and to score how well the prospect fits Rampart. It uses the research, the approach plan and the Rampart knowledge base.</p>
+<fieldset>
+<legend>How is the call happening?</legend>
+<label class="opt"><input type="radio" name="call-mode" value="browser" checked><span><b>Video call in a browser tab</b> (Zoom, Meet, Teams). You pick the call's tab, and both sides are transcribed separately. Wear headphones so your microphone does not pick up the prospect.</span></label>
+<label class="opt"><input type="radio" name="call-mode" value="phone"><span><b>Phone on speaker.</b> Your laptop microphone hears both sides.</span></label>
+</fieldset>
+<label for="call-lang">Language</label>
+<select id="call-lang"><option value="auto">Detect automatically (French, English or both)</option><option value="fr">Français</option><option value="en">English</option></select>
+<label class="opt consent"><input type="checkbox" id="call-consent" required><span>Everyone on the call has agreed to it being transcribed.</span></label>
+<div class="btns"><button class="go" type="submit" id="call-start"><span>Start listening</span><span class="tile" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span></button><span class="status" id="call-status" role="status"></span></div>
+<p class="note" id="call-whisper"></p>
+</form>
+<div id="call-live" hidden></div>
+<div id="call-out"></div>
 </div>
 
 <details class="danger"><summary>Delete this prospect</summary><p class="note">Removes its research, workflow and every rules version for everyone.</p><button id="del">Delete prospect</button></details>
@@ -237,6 +261,7 @@
 </main>
 </div>
 </div>
+<button type="button" id="call-pill" class="call-pill" hidden></button>
 <div id="toast" role="status"></div>
 <script type="module" src="/app.js"></script>
 </body>

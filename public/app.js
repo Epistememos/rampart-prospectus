@@ -1,5 +1,6 @@
 import { graph3d } from './graph3d.js';
-import { INDN, SIGN, REL, DEFAULT_RULES, calc, explain, spendHow, label, fmtv, num, money, full, payTxt, payExact, validRules, proposal } from './shared.js';
+import { startCapture } from './call-capture.js';
+import { INDN, SIGN, REL, FIT, fitScore, DEFAULT_RULES, calc, explain, spendHow, label, fmtv, num, money, full, payTxt, payExact, validRules, proposal } from './shared.js';
 
 const $ = (i) => document.getElementById(i);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -7,7 +8,7 @@ const date = (t) => t ? new Date(t).toLocaleDateString('en-US', { month: 'short'
 const link = (u, t) => /^https?:\/\//i.test(String(u || '')) ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t || u)}</a>` : esc(t || u || '');
 const slug = (s) => String(s || 'prospect').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'prospect';
 
-const st = { me: null, clients: [], cid: null, data: null, team: null, set: null, kb: null, graph: null, g: null, gsel: null, relBusy: null, view: 'ws', tab: localStorage.getItem('dd-tab') || 'dd', pending: null, bpending: null, polls: {} };
+const st = { me: null, clients: [], cid: null, data: null, team: null, set: null, kb: null, graph: null, g: null, gsel: null, relBusy: null, call: null, callView: null, whisper: null, view: 'ws', tab: localStorage.getItem('dd-tab') || 'dd', pending: null, bpending: null, polls: {} };
 
 /* ---------- api ---------- */
 async function api(path, opts = {}) {
@@ -22,6 +23,54 @@ async function copy(t) { try { await navigator.clipboard.writeText(t); toast('Co
 function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
 function labelCells() { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }
 
+/* ---------- header: a hamburger menu when the nav does not fit ---------- */
+// The nav switches to a menu button whenever its links would be cut off, measured
+// rather than set by breakpoints, so it adapts to the name shown and the font.
+const hdr = document.querySelector('header.top'), nav = $('mainnav'), mbtn = $('menubtn');
+function setMenu(open) { hdr.classList.toggle('open', open); mbtn.setAttribute('aria-expanded', String(open)); }
+function fitNav() {
+  if (!hdr.offsetWidth) return;
+  const open = hdr.classList.contains('open');
+  hdr.classList.remove('compact', 'open');
+  const tight = nav.scrollWidth > nav.clientWidth + 1;
+  hdr.classList.toggle('compact', tight);
+  setMenu(tight && open);
+}
+new ResizeObserver(fitNav).observe(hdr);
+// The web font is wider than the fallback, so measure again once any font loads.
+if (document.fonts) { document.fonts.ready.then(fitNav); document.fonts.addEventListener('loadingdone', fitNav); }
+mbtn.addEventListener('click', (e) => {
+  const open = !hdr.classList.contains('open'); setMenu(open);
+  // Opened from the keyboard (Enter or Space: detail 0): move focus into the menu.
+  if (open && e.detail === 0) (nav.querySelector('[aria-current=page]') || nav.querySelector('a')).focus();
+});
+nav.addEventListener('click', (e) => { if (e.target.closest('a') && hdr.classList.contains('compact')) setMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && hdr.classList.contains('open')) { setMenu(false); mbtn.focus(); } });
+document.addEventListener('click', (e) => { if (hdr.classList.contains('open') && !e.target.closest('#mainnav, #menubtn')) setMenu(false); });
+
+/* ---------- prospect tabs: a menu when they do not fit ---------- */
+// Same idea as the header: when the tab names would be cut off, the row becomes
+// a button showing the current tab, which opens the full list.
+const tbar = $('tabbar'), tabs = $('ws-tabs'), tbtn = $('tabmenu');
+function setTabMenu(open) { tbar.classList.toggle('open', open); tbtn.setAttribute('aria-expanded', String(open)); }
+function fitTabs() {
+  if (!tbar.offsetWidth) return;
+  const open = tbar.classList.contains('open');
+  tbar.classList.remove('compact', 'open');
+  const tight = tabs.scrollWidth > tabs.clientWidth + 1;
+  tbar.classList.toggle('compact', tight);
+  setTabMenu(tight && open);
+}
+new ResizeObserver(fitTabs).observe(tbar);
+if (document.fonts) document.fonts.addEventListener('loadingdone', fitTabs);
+tbtn.addEventListener('click', (e) => {
+  const open = !tbar.classList.contains('open'); setTabMenu(open);
+  if (open && e.detail === 0) (tabs.querySelector('[aria-selected=true]') || tabs.querySelector('button')).focus();
+});
+tabs.addEventListener('click', (e) => { if (e.target.closest('button') && tbar.classList.contains('compact')) setTabMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tbar.classList.contains('open')) { setTabMenu(false); tbtn.focus(); } });
+document.addEventListener('click', (e) => { if (tbar.classList.contains('open') && !e.target.closest('#tabbar')) setTabMenu(false); });
+
 /* ---------- sign-in ---------- */
 function showLogin() { $('login').hidden = false; $('shell').hidden = true; $('l-name').focus(); }
 async function boot() {
@@ -29,8 +78,9 @@ async function boot() {
   if (!user) return showLogin();
   st.me = user; $('login').hidden = true; $('shell').hidden = false;
   $('who').textContent = user.name + (user.role === 'admin' ? ' · admin' : '');
+  fitNav();
   $('logout').hidden = user.name === 'Local user';
-  await Promise.all([loadClients(), loadTeam(), loadSettings().catch((e) => toast(e.message)), loadKB().catch(() => {})]);
+  await Promise.all([loadClients(), loadTeam(), loadSettings().catch((e) => toast(e.message)), loadKB().catch(() => {}), loadWhisper()]);
   route();
 }
 $('loginf').addEventListener('submit', async (e) => {
@@ -133,6 +183,7 @@ function renderList() {
     || `<li class="note">${st.clients.length ? 'No match.' : 'No prospects yet. Add one above.'}</li>`;
 }
 function renderWS() {
+  renderCallPill();
   const d = st.data;
   $('settings').hidden = st.view !== 'settings'; $('costs').hidden = st.view !== 'costs'; $('kb').hidden = st.view !== 'kb'; $('graph').hidden = st.view !== 'graph';
   if (st.view !== 'ws') { $('empty').hidden = true; $('ws').hidden = true; return; }
@@ -151,10 +202,11 @@ function renderWS() {
       ? `<button type="button" class="fig" data-why="${why}"><b${h ? ' class="hot"' : ''}>${esc(v)}</b><span>${l}<i>How it's worked out</i></span></button>`
       : `<div class="fig"><b${h ? ' class="hot"' : ''}>${esc(v)}</b><span>${l}</span></div>`).join('');
   document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === st.tab));
+  const cur = document.querySelector(`.tabs button[data-tab="${st.tab}"]`); $('tabmenu-label').textContent = cur ? cur.textContent : 'Sections';
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === 't-' + st.tab));
   renderDD(); renderMoney(R, K, explain({ K, R, dd: d.dd, n: V.n }));
   // Bar widths go through the CSSOM: the Content-Security-Policy blocks style attributes in markup.
-  document.querySelectorAll('#m-out .bar span[data-w]').forEach((e) => { e.style.width = e.dataset.w + '%'; }); renderWF(); renderRel(); renderRules(); $('p-out').textContent = proposal({ client: c, version: V, K, dd: d.dd, wf: d.wf, date: date(Date.now()) });
+  document.querySelectorAll('#m-out .bar span[data-w]').forEach((e) => { e.style.width = e.dataset.w + '%'; }); renderWF(); renderRel(); renderCall(); renderRules(); $('p-out').textContent = proposal({ client: c, version: V, K, dd: d.dd, wf: d.wf, date: date(Date.now()) });
   renderJobs(true); labelCells();
 }
 const VER = {
@@ -416,6 +468,131 @@ function renderGPanel() {
   $('g-panel').innerHTML = html;
 }
 
+/* ---------- live call coach ---------- */
+const TIPK = { ask: 'Ask', answer: 'Answer', confirm: 'Confirm', caution: 'Careful', close: 'Next step' };
+const WHO = { rep: 'You', prospect: 'Prospect', room: 'Call' };
+const LVL = { unknown: 'Unknown', weak: 'Weak', fair: 'Fair', strong: 'Strong' };
+const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
+
+async function loadWhisper() { try { st.whisper = await api('/whisper'); } catch { st.whisper = null; } renderCall(); }
+function scoreBlock(card) {
+  const { score, known } = fitScore(card), by = Object.fromEntries((card || []).map((c) => [c.key, c]));
+  return `<div class="fit"><div class="fit-hd"><b>${card ? score : '–'}</b><span>fit score out of 100<br>${known} of ${FIT.length} criteria known</span></div>
+    <ul class="fit-list">${FIT.map((f) => { const c = by[f.key] || { level: 'unknown' };
+      return `<li><span class="lvl" data-l="${esc(c.level)}">${LVL[c.level] || 'Unknown'}</span><b>${esc(f.name)}</b>${c.evidence ? `<q>${esc(c.evidence)}</q>` : `<small>${esc(f.hint)}</small>`}${c.note ? `<small>${esc(c.note)}</small>` : ''}</li>`; }).join('')}</ul></div>`;
+}
+const txLines = (T) => T.length ? T.map((l) => `<p class="tx-l" data-w="${esc(l.who)}"><span>${clock(l.t)}</span><b>${WHO[l.who] || 'Call'}</b>${esc(l.text)}</p>`).join('') : '<p class="note">Nothing heard yet. Start talking; lines appear a few seconds after each pause.</p>';
+function renderLive() {
+  const C = st.call; if (!C || C.clientId !== st.cid) return;
+  const d = C.data || { transcript: [], tips: [], heard: [], scorecard: null };
+  const tx = $('call-tx'), atEnd = !tx || tx.scrollHeight - tx.scrollTop - tx.clientHeight < 60;
+  const fresh = Date.now() - 30000;
+  $('call-live').innerHTML = `<div class="call-bar"><span class="rec"><i></i>${C.ending ? 'Ending' : 'Listening'}</span><b class="call-clock" id="call-clock">${clock(Date.now() - C.startedAt)}</b>
+      ${C.whos.map((w) => `<span class="lv">${WHO[w]}<span class="meter"><i id="lv-${w}"></i></span></span>`).join('')}
+      <span class="note call-msg">${esc(C.msg || (C.id ? '' : 'Starting…'))}</span>
+      <button type="button" class="pri" id="call-end"${C.ending ? ' disabled' : ''}>${C.ending ? 'Writing the summary…' : 'End call'}</button></div>
+    <div class="call-grid">
+      <section class="call-tx"><h3>Transcript</h3><div class="tx" id="call-tx">${txLines(d.transcript)}</div></section>
+      <section class="call-side">
+        <h3>Tips${d.coaching ? ' <span class="note">reading the call…</span>' : ''}</h3>
+        ${d.tips.length ? `<ol class="tips">${d.tips.slice(0, 8).map((t) => `<li class="tip${(t.at || 0) > fresh ? ' new' : ''}" data-k="${esc(t.kind)}"><span class="tk">${TIPK[t.kind] || 'Tip'}</span><p>${esc(t.text)}</p><small>${esc(t.why)}</small>${srcs(t.sources)}</li>`).join('')}</ol>` : '<p class="note">Tips appear once there is enough conversation, about every 20 seconds.</p>'}
+        <h3>Fit with Rampart</h3>${scoreBlock(d.scorecard)}
+        ${d.heard.length ? `<h3>Heard on the call</h3><ul class="heard">${d.heard.map((h) => `<li><b>${esc(h.item)}</b><q>${esc(h.quote)}</q></li>`).join('')}</ul>` : ''}
+      </section>
+    </div>`;
+  const t2 = $('call-tx'); if (t2 && atEnd) t2.scrollTop = t2.scrollHeight;
+}
+function pastCalls() {
+  const L = (st.data.calls || []).filter((c) => !st.call || c.id !== st.call.id);
+  if (!L.length) return '';
+  return `<h2 class="call-h">Earlier calls</h2>` + L.map((c) => {
+    const S = c.summary, dur = c.endedAt ? clock(c.endedAt - c.startedAt) : null, sc = S ? fitScore(S.scorecard).score : c.scorecard ? fitScore(c.scorecard).score : null;
+    const when = new Date(c.startedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return `<details class="call-past"${st.callView === c.id ? ' open' : ''}><summary><span class="cp-h"><b>${esc(when)}</b> · ${esc(c.startedBy || '')}${dur ? ' · ' + dur : ''}${sc != null ? ` · fit ${sc}/100` : ''}${c.endedAt ? '' : ' <span class="chip warn">Interrupted</span>'}${S ? `<span class="note">${esc(S.verdict)}</span>` : ''}</span></summary>
+      ${S ? `<div class="split"><div>
+          <h3>Summary</h3><p>${esc(S.summary)}</p>
+          <h3>Next steps</h3><ul>${S.nextSteps.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
+          ${S.ruleInstruction ? `<h3>For the savings rules</h3><p class="rule-q">${esc(S.ruleInstruction)}</p><div class="btns"><button type="button" data-callrule="${esc(c.id)}">Use in the savings rules</button></div>` : ''}
+          <h3>Follow-up email</h3><pre>${esc(S.followUpEmail)}</pre><div class="btns"><button type="button" data-callmail="${esc(c.id)}">Copy email</button></div>
+        </div><div>${scoreBlock(S.scorecard)}</div></div>`
+      : c.endedAt ? '<p class="note">No summary: nothing was transcribed.</p>' : `<p class="note">This call was not ended properly (the page was closed or reloaded).</p><div class="btns"><button type="button" data-callend="${esc(c.id)}">End it and write the summary</button></div>`}
+      <details><summary>Transcript (${c.transcript.length} lines)</summary><div class="tx">${txLines(c.transcript)}</div></details>
+    </details>`;
+  }).join('');
+}
+function renderCall() {
+  renderCallPill();
+  if (!st.data) return;
+  const C = st.call, mine = C && C.clientId === st.cid, W = st.whisper;
+  $('call-setup').hidden = !!mine;
+  $('call-live').hidden = !mine;
+  $('call-start').disabled = !!C || (W && !W.installed);
+  $('call-whisper').textContent = !W ? '' : W.installed
+    ? (W.external ? 'Transcription: the Whisper server set in WHISPER_URL.' : `Transcription: Whisper (${W.model.replace(/^ggml-|\.bin$/g, '')}) on this computer. The audio never leaves it; only the text goes to Claude.`)
+    : 'Whisper is not installed on this computer (tools/whisper), so calls cannot be transcribed.';
+  if (C && !mine) $('call-status').textContent = 'A call with another prospect is running. End it first.';
+  if (mine) renderLive();
+  $('call-out').innerHTML = pastCalls();
+}
+// While a call runs and its panel is not on screen, a pill leads back to it.
+function renderCallPill() {
+  const C = st.call, el = $('call-pill');
+  const away = C && !(st.view === 'ws' && st.cid === C.clientId && st.tab === 'call');
+  el.hidden = !away;
+  if (away) el.innerHTML = `<i></i>Listening to ${esc(C.name)} · ${clock(Date.now() - C.startedAt)}<span>Back to the call</span>`;
+}
+function onLevel(who, rms) {
+  const C = st.call; if (!C) return;
+  C.level[who] = Math.max(rms, (C.level[who] || 0) * 0.85);
+  if (C.raf) return;
+  C.raf = requestAnimationFrame(() => { C.raf = 0; for (const w of C.whos) { const e = $('lv-' + w); if (e) e.style.width = Math.min(100, Math.sqrt(C.level[w] || 0) * 260) + '%'; } });
+}
+function sendChunk(who, blob, t) {
+  const C = st.call; if (!C) return;
+  if (!C.id) { C.queue.push([who, blob, t]); return; }
+  const p = fetch(`/api/calls/${C.id}/audio?who=${who}&t=${t}`, { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: blob })
+    .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'Could not send audio.'); return j; }))
+    .then((j) => { if (j.text && st.call === C) { C.data.transcript.push({ t, who, text: j.text }); C.data.transcript.sort((a, b) => a.t - b.t); C.msg = ''; renderLive(); } })
+    .catch((e) => { if (st.call === C) { C.msg = e.message; renderLive(); } })
+    .finally(() => C.uploads.delete(p));
+  C.uploads.add(p);
+}
+$('call-setup').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (st.call) return;
+  const mode = document.querySelector('input[name=call-mode]:checked').value, language = $('call-lang').value, cid = st.cid;
+  $('call-start').disabled = true;
+  $('call-status').textContent = mode === 'browser' ? 'Pick the call\'s tab and tick "Also share tab audio", then allow the microphone.' : 'Allow the microphone.';
+  const C = { id: null, clientId: cid, name: st.data.client.name, startedAt: Date.now(), queue: [], uploads: new Set(), level: {}, whos: [], data: { transcript: [], tips: [], heard: [], scorecard: null } };
+  try {
+    st.call = C;
+    C.cap = await startCapture({ mode, onChunk: sendChunk, onLevel, onEnded: (who) => { if (who === 'prospect' && st.call === C) { C.msg = 'Tab sharing stopped: the prospect is no longer heard.'; renderLive(); } } });
+    C.whos = C.cap.whos; C.startedAt = Date.now();
+    const { id } = await api(`/clients/${cid}/calls`, { body: { mode, language } });
+    C.id = id;
+    for (const q of C.queue.splice(0)) sendChunk(...q);
+  } catch (err) {
+    if (C.cap) C.cap.stop();
+    st.call = null; $('call-status').textContent = err.message; renderCall(); return;
+  }
+  $('call-status').textContent = '';
+  C.clock = setInterval(() => { const el = $('call-clock'); if (el) el.textContent = clock(Date.now() - C.startedAt); renderCallPill(); }, 1000);
+  C.poll = setInterval(async () => { try { const d = await api('/calls/' + C.id); if (st.call === C) { C.data = d; renderLive(); } } catch {} }, 2500);
+  renderCall();
+});
+async function endCall() {
+  const C = st.call; if (!C || C.ending) return;
+  C.ending = true; renderLive();
+  C.cap.stop(); // sends what was still being said
+  clearInterval(C.poll);
+  await Promise.allSettled([...C.uploads]);
+  try { await api(`/calls/${C.id}/end`, { body: {} }); st.callView = C.id; toast('Call summary ready'); }
+  catch (e) { toast(e.message); }
+  clearInterval(C.clock); st.call = null;
+  if (st.cid === C.clientId) await loadClient(C.clientId); else renderCall();
+}
+addEventListener('beforeunload', (e) => { if (st.call) { e.preventDefault(); e.returnValue = ''; } });
+
 /* ---------- Rampart knowledge base ---------- */
 const kbTitle = (id) => { const s = st.kb && st.kb.sections.find((x) => x.id === id); return s ? s.title : 'kb:' + id; };
 // A small Markdown reader for the knowledge file: ### and #### headings, lists,
@@ -576,7 +753,7 @@ $('setf').addEventListener('submit', async (e) => {
 /* ---------- API costs ---------- */
 const usd2 = (n) => n == null ? '–' : '$' + (n > 0 && n < 0.01 ? n.toFixed(4) : n.toFixed(2));
 const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-const KIND = { research: 'Due diligence', relations: 'Relations check', workflow: 'Approach and workflow', rules: 'Rule draft', 'team-rules': 'Team rulebook draft' };
+const KIND = { research: 'Due diligence', relations: 'Relations check', 'call-coach': 'Call coach', 'call-summary': 'Call summary', workflow: 'Approach and workflow', rules: 'Rule draft', 'team-rules': 'Team rulebook draft' };
 const STATUS = { stopped: 'Stopped', error: 'Failed' };
 function renderCosts() {
   const C = st.costs; if (!C) return;
@@ -662,6 +839,16 @@ document.addEventListener('click', async (e) => {
       if (row) { row.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' }); row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); }
     }
     else if (b.id === 'rel-run') checkRelations();
+    else if (b.id === 'call-end') endCall();
+    else if (b.id === 'call-pill') { const C = st.call; if (C) { st.tab = 'call'; localStorage.setItem('dd-tab', 'call'); if (st.view === 'ws' && st.cid === C.clientId) renderWS(); else location.hash = 'c-' + C.clientId; } }
+    else if (d.callmail) { const c = (st.data.calls || []).find((x) => x.id === d.callmail); if (c && c.summary) copy(c.summary.followUpEmail); }
+    else if (d.callrule) {
+      const c = (st.data.calls || []).find((x) => x.id === d.callrule); if (!c || !c.summary) return;
+      st.tab = 'rules'; localStorage.setItem('dd-tab', 'rules'); renderWS();
+      $('r-instr').value = c.summary.ruleInstruction; $('r-instr').focus();
+      toast('Check the instruction, then click "Draft the change"');
+    }
+    else if (d.callend) { b.disabled = true; await api(`/calls/${d.callend}/end`, { body: {} }); st.callView = d.callend; await loadClient(st.cid); }
     else if (d.rel) {
       b.disabled = true;
       await api('/relations/' + d.rel, { body: { status: d.rs } });

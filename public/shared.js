@@ -13,6 +13,24 @@ export const IND = [
 // the driver's count is unknown, the category falls back to employees.
 export const DRIVERS = { employees: 'employees', vehicles: 'vehicles', sites: 'sites' };
 export const INDN = Object.fromEntries(IND);
+// The live-call scorecard: how well a prospect fits Rampart, from what they say on
+// the call (drawn from the knowledge base's fit and process sections). Each
+// criterion is unknown, weak, fair or strong; the score is out of 100.
+export const FIT = [
+  { key: 'spend', name: 'Spend in our categories', hint: 'They buy in Rampart categories, and roughly how much.' },
+  { key: 'sites', name: 'Spread-out buying', hint: 'Many sites, cards, Amazon or local counters, with no central contract.' },
+  { key: 'pain', name: 'Reason to act', hint: 'Overpaying, margin pressure, growth, a new leader, a bad renewal.' },
+  { key: 'timing', name: 'Contract timing', hint: 'Renewals coming up, or nothing locking them in.' },
+  { key: 'authority', name: 'Decision maker', hint: 'They decide, or the person who does is involved.' },
+  { key: 'data', name: 'Will share spend data', hint: 'Agrees to send 12 months of invoices or let us pull them.' },
+];
+export const FIT_LEVELS = { unknown: 0, weak: 1, fair: 2, strong: 3 };
+export function fitScore(card) {
+  const by = Object.fromEntries((card || []).map((c) => [c.key, c]));
+  const pts = FIT.reduce((n, f) => n + (FIT_LEVELS[(by[f.key] || {}).level] || 0), 0);
+  return { score: Math.round((pts / (FIT.length * 3)) * 100), known: FIT.filter((f) => by[f.key] && by[f.key].level !== 'unknown').length };
+}
+
 // Direct links between two prospects. Directed types read "a <fwd> b" (GEICO is
 // owned by Berkshire: a = Berkshire, b = GEICO); the others read the same both ways.
 // color is for the dark relationship graph and the dots beside each link.

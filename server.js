@@ -6,6 +6,7 @@ import { runDueDiligence, buildWorkflow, draftRuleChange, findRelations, availab
 import { MODELS, LIMITS, SEARCH_FEE, findModel } from './lib/models.js';
 import { verifyFacts } from './lib/verify.js';
 import { loadKnowledge } from './lib/knowledge.js';
+import { callRoutes } from './lib/calls.js';
 import { startJob, view, getJob, clientJobs, cancelJob } from './lib/jobs.js';
 import { authEnabled, currentUser, login, logout, requireUser, requireAdmin } from './lib/auth.js';
 import { applyOps, validRules, calc } from './public/shared.js';
@@ -40,7 +41,7 @@ api.post('/clients', (req, res) => {
   if (!name) return res.status(400).json({ error: 'Give the company a name.' });
   res.json({ id: store.createClient({ name, website, user: req.user.name }) });
 });
-api.get('/clients/:id', (req, res) => { const c = need(req, res); if (c) res.json({ ...c, jobs: clientJobs(req.params.id).map(view) }); });
+api.get('/clients/:id', (req, res) => { const c = need(req, res); if (c) res.json({ ...c, jobs: clientJobs(req.params.id).map(view), calls: store.listCalls(req.params.id) }); });
 api.delete('/clients/:id', (req, res) => { if (need(req, res)) { store.deleteClient(req.params.id); res.json({ ok: true }); } });
 
 // Runs one Claude call and records what it used in the API cost log, whether it
@@ -58,6 +59,9 @@ async function metered({ kind, req, clientId, clientName, signal }, fn) {
     }
   }
 }
+
+// Live calls: audio chunks, transcript, coach tips and scorecard (lib/calls.js)
+api.use(callRoutes({ metered, need }));
 
 // Due diligence
 api.post('/clients/:id/dd', (req, res) => {
