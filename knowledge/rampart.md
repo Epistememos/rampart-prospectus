@@ -1,6 +1,6 @@
 ---
 title: Rampart Purchasing, a deep analysis for the sales team
-updated: 2026-12-17
+updated: 2026-12-23
 status: Stand-in for the Rampart ontology. Each section below becomes a node when the ontology replaces this file; keep the ids stable.
 ---
 
@@ -35,7 +35,7 @@ Analysis:
 
 - Members pay nothing. "Vendors pay Rampart Purchasing a small admin fee on what members buy, so membership costs nothing and there are no upfront costs" ([Home](https://www.rampartpurchasing.com/)).
 - Scale claims: "$2 trillion" in purchasing power across the network, "thousands of companies", "100+" vendors with negotiated pricing, "10% to 30%" median savings per member, and "Plus 10+ more categories" beyond the eight it lists ([About](https://www.rampartpurchasing.com/about), [Home](https://www.rampartpurchasing.com/)).
-- The headline is "Buy like a $2 trillion company": the pooled volume is "negotiated as one $2 trillion buyer". The home page illustrates this with an $100 price falling to $82, 18% less ([Home](https://www.rampartpurchasing.com/)).
+- The headline is "Buy like a $3 trillion company": the pooled volume is "negotiated as one $2 trillion buyer". The home page illustrates this with an $100 price falling to $82, 18% less ([Home](https://www.rampartpurchasing.com/)).
 - "8 in 10 of our line-item savings analyses find savings" ([Manufacturing](https://www.rampartpurchasing.com/industries/manufacturing)).
 - Rates do not depend on the member's own size: "Our domestic rates are flat, with no volume tiers to climb" for parcels ([Small parcels](https://www.rampartpurchasing.com/categories/small-parcels)). Propane is the exception: its margin depends on how much each location uses ([Propane](https://www.rampartpurchasing.com/categories/propane)).
 - Rampart compares itself with other GPOs: "We compare our prices with your current GPO and contract prices. If any of our programs saves you more, you can join it for free" ([Home](https://www.rampartpurchasing.com/)).

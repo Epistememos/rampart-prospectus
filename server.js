@@ -5,7 +5,7 @@ import * as store from './lib/db.js';
 import { runDueDiligence, buildWorkflow, draftRuleChange, findRelations, availableModelIds } from './lib/claude.js';
 import { MODELS, LIMITS, SEARCH_FEE, findModel } from './lib/models.js';
 import { verifyFacts } from './lib/verify.js';
-import { loadKnowledge } from './lib/knowledge.js';
+import { loadKnowledge, saveSection, addSection } from './lib/knowledge.js';
 import { callRoutes } from './lib/calls.js';
 import { startJob, view, getJob, clientJobs, cancelJob } from './lib/jobs.js';
 import { authEnabled, currentUser, login, logout, requireUser, requireAdmin } from './lib/auth.js';
@@ -82,6 +82,27 @@ api.post('/clients/:id/dd', (req, res) => {
     },
   });
   res.json(view(job));
+});
+// Facts edited or added by hand
+api.put('/clients/:id/facts/:fid', (req, res) => {
+  if (!need(req, res)) return;
+  const b = req.body || {};
+  if ('figure' in b && b.figure && !store.FIGURES[b.figure]) return res.status(400).json({ error: 'Unknown figure.' });
+  if (!store.editFact(req.params.id, req.params.fid, b, req.user.name)) return res.status(404).json({ error: 'No such fact.' });
+  res.json({ ok: true });
+});
+api.post('/clients/:id/facts', (req, res) => {
+  if (!need(req, res)) return;
+  const b = req.body || {};
+  if (b.figure && !store.FIGURES[b.figure]) return res.status(400).json({ error: 'Unknown figure.' });
+  const fid = store.addFact(req.params.id, b, req.user.name);
+  if (!fid) return res.status(400).json({ error: 'A fact needs a label and a value.' });
+  res.json({ id: fid });
+});
+api.delete('/clients/:id/facts/:fid', (req, res) => {
+  if (!need(req, res)) return;
+  if (!store.deleteFact(req.params.id, req.params.fid)) return res.status(400).json({ error: 'Only facts added by hand can be deleted. Reject a researched fact instead.' });
+  res.json({ ok: true });
 });
 api.post('/clients/:id/review', (req, res) => {
   if (!need(req, res)) return;
@@ -197,7 +218,21 @@ api.post('/relations/:rid', (req, res) => {
 api.get('/knowledge', (req, res) => {
   const kb = loadKnowledge();
   if (!kb) return res.status(404).json({ error: 'The knowledge base file is missing (knowledge/rampart.md).' });
-  res.json(kb);
+  res.json({ ...kb, canEdit: req.user.role === 'admin' });
+});
+// Editing the knowledge base changes what Claude tells every rep: admins only.
+api.put('/knowledge/sections/:sid', requireAdmin, (req, res) => {
+  const { title, body } = req.body || {};
+  if (!String(body || '').trim()) return res.status(400).json({ error: 'A section needs some text.' });
+  const kb = saveSection(req.params.sid, { title, body: String(body).slice(0, 60000) }, req.user.name);
+  if (!kb) return res.status(404).json({ error: 'No such section.' });
+  res.json({ ...kb, canEdit: true });
+});
+api.post('/knowledge/sections', requireAdmin, (req, res) => {
+  const { title, body } = req.body || {};
+  if (!String(title || '').trim() || !String(body || '').trim()) return res.status(400).json({ error: 'Give the section a title and some text.' });
+  const out = addSection({ title, body: String(body).slice(0, 60000) }, req.user.name);
+  res.json({ id: out.id, ...out.kb, canEdit: true });
 });
 
 // API cost log: every Claude call with its approximate cost, newest first

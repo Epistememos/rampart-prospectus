@@ -406,6 +406,21 @@ tr.flash td{animation:rowflash 1.6s var(--ease)}
 .call-pill:hover:not(:disabled){background:var(--g-dk);color:#f3efe6}
 @media(prefers-reduced-motion:reduce){.rec i,.call-pill i,.tip.new{animation:none}}
 
+/* ---------- editing knowledge sections and facts ---------- */
+.kb-tools{display:flex;align-items:center;gap:10px}
+.kb-tools button{min-height:32px;padding:4px 12px;font-size:14px}
+.kb-add{margin-top:16px;width:100%;min-height:40px;font-size:14px}
+.kb-sec.editing{border-color:var(--g);box-shadow:0 0 0 1px var(--g),var(--sh)}
+.kb-edit textarea{min-height:320px;font:14px/1.6 var(--mono)}
+.kb-edit .note code{font:12.5px var(--mono);background:var(--bone);padding:0 4px;border-radius:3px}
+.fact-form{background:var(--card);border:1px solid var(--g);border-radius:var(--rc);box-shadow:0 0 0 1px var(--g),var(--sh);padding:20px 24px;margin:12px 0}
+.ff-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 18px}
+.ff-grid .wide{grid-column:1 / -1}
+.ff-grid label input,.ff-grid label select{margin-top:6px;font-weight:400}
+tr.f-edit td{background:var(--g-wash);padding:8px}
+tr.f-edit .fact-form{margin:0}
+@media(max-width:900px){.ff-grid{grid-template-columns:minmax(0,1fr)}}
+
 /* ---------- savings bars ---------- */
 .row{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) minmax(0,7em);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .row .v{text-align:right;font-weight:500;font-variant-numeric:tabular-nums}

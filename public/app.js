@@ -8,7 +8,7 @@ const date = (t) => t ? new Date(t).toLocaleDateString('en-US', { month: 'short'
 const link = (u, t) => /^https?:\/\//i.test(String(u || '')) ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t || u)}</a>` : esc(t || u || '');
 const slug = (s) => String(s || 'prospect').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'prospect';
 
-const st = { me: null, clients: [], cid: null, data: null, team: null, set: null, kb: null, graph: null, g: null, gsel: null, relBusy: null, call: null, callView: null, whisper: null, view: 'ws', tab: localStorage.getItem('dd-tab') || 'dd', pending: null, bpending: null, polls: {} };
+const st = { me: null, clients: [], cid: null, data: null, team: null, set: null, kb: null, kbEdit: null, factEdit: null, graph: null, g: null, gsel: null, relBusy: null, call: null, callView: null, whisper: null, view: 'ws', tab: localStorage.getItem('dd-tab') || 'dd', pending: null, bpending: null, polls: {} };
 
 /* ---------- api ---------- */
 async function api(path, opts = {}) {
@@ -132,7 +132,7 @@ function route() {
   else { st.cid = null; st.data = null; renderWS(); renderList(); }
 }
 addEventListener('hashchange', route);
-addEventListener('focus', () => { if (st.me) { loadClients(); if (st.cid) loadClient(st.cid); if (st.view === 'costs') loadCosts().catch(() => {}); if (st.view === 'kb') loadKB().catch(() => {}); if (st.view === 'graph') loadGraph().catch(() => {}); } });
+addEventListener('focus', () => { if (st.me) { loadClients(); if (st.cid && !st.factEdit) loadClient(st.cid); if (st.view === 'costs') loadCosts().catch(() => {}); if (st.view === 'kb' && !st.kbEdit) loadKB().catch(() => {}); if (st.view === 'graph') loadGraph().catch(() => {}); } });
 
 function watch(job) {
   const key = job.kind;
@@ -212,10 +212,34 @@ function renderWS() {
 const VER = {
   quote_found: ['ok', 'Quote found on the page'], quote_close: ['', 'Close match on the page'], quote_missing: ['warn', 'Quote not on the page'],
   unreachable: ['warn', 'Page could not be opened'], not_checked: ['', 'Not a web page, check by hand'], no_quote: ['warn', 'No quote given'], no_source: ['warn', 'No source link'],
+  edited: ['', 'Edited by hand'], manual: ['', 'Added by hand'],
 };
+const TOPICS = ['employees', 'locations', 'revenue', 'fleet', 'shipping', 'facilities', 'workforce', 'vendors', 'ownership', 'news', 'leadership', 'other'];
+const FIGS = { employees: 'Headcount', locations: 'Sites', fleetVehicles: 'Fleet vehicles', revenueUSD: 'Revenue (USD)' };
+// The form to edit a fact, or add one by hand (f null).
+function factForm(f, res) {
+  const fig = f ? Object.keys(FIGS).find((k) => res[k] && res[k].factId === f.id) || '' : '';
+  const val = (k) => esc(f ? f[k] ?? '' : '');
+  return `<form class="fact-form" data-factform="${f ? esc(f.id) : 'new'}">
+    <span class="eb">${f ? `Editing fact ${esc(f.id)}` : 'New fact, added by hand'}</span>
+    <div class="ff-grid">
+      <div><label>Fact<input name="label" value="${val('label')}" placeholder="UPS shipping spend" required></label></div>
+      <div><label>Value<input name="value" value="${val('value')}" placeholder="About $300,000 a year" required></label></div>
+      <div><label>Topic<select name="topic">${TOPICS.map((t) => `<option${(f ? f.topic : 'other') === t ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>
+      <div><label>Number, if it is one<input name="number" value="${val('number')}" inputmode="decimal" placeholder="300000"></label></div>
+      <div><label>Use it as the prospect's<select name="figure"><option value="">Nothing, just a fact</option>${Object.entries(FIGS).map(([k, n]) => `<option value="${k}"${fig === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      <div><label>As of<input name="as_of" value="${val('as_of')}" placeholder="2026-12"></label></div>
+      <div class="wide"><label>Source link (optional)<input name="source_url" value="${val('source_url')}" placeholder="https://… or leave empty for a call"></label></div>
+      <div class="wide"><label>Source name or note<input name="source_title" value="${val('source_title')}" placeholder="Call with Dana, Dec 23"></label></div>
+      <div class="wide"><label>Quote (optional)<input name="quote" value="${val('quote')}"></label></div>
+    </div>
+    <p class="note">Facts edited or added by hand are marked as such and are not checked against a web page. "Use it as" feeds the number straight into the savings estimate.</p>
+    <div class="btns"><button class="go" type="submit"><span>${f ? 'Save fact' : 'Add fact'}</span><span class="tile" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span></button><button type="button" class="q" data-fcancel="1">Cancel</button>${f && f.manual ? `<button type="button" class="q" data-fdel="${esc(f.id)}">Delete fact</button>` : ''}</div>
+  </form>`;
+}
 function renderDD() {
   const D = st.data.dd, res = D && D.result;
-  if (!res) { $('dd-out').innerHTML = '<div class="panel">No research yet. Run due diligence to search the web for headcount, sites, fleet, shipping, current vendors, ownership and recent news. It usually takes two to four minutes.</div>'; return; }
+  if (!res) { $('dd-out').innerHTML = `<div class="panel">No research yet. Run due diligence to search the web for headcount, sites, fleet, shipping, current vendors, ownership and recent news. It usually takes two to four minutes. You can also add facts by hand.</div>${st.factEdit === 'new' ? factForm(null, {}) : '<div class="btns"><button type="button" data-fedit="new">Add a fact by hand</button></div>'}`; return; }
   const rv = D.review || {}, ver = D.verification || {}, src = D.sources || [], co = res.company || {};
   const factRef = (id) => id && (res.facts || []).some((x) => x.id === id) ? ` <small class="note">fact ${esc(id)}${rv[id] === 'no' ? ', rejected' : ''}</small>` : '';
   const met = [['Headcount', res.employees], ['Sites', res.locations], ['Fleet vehicles', res.fleetVehicles], ['Revenue (USD)', res.revenueUSD]].map(([l, m]) => {
@@ -225,15 +249,18 @@ function renderDD() {
   const sigs = Object.keys(SIGN).map((k) => { const s = res.signals && res.signals[k]; const on = s && s.present && rv[s.factId] !== 'no'; return `<span class="chip${on ? ' on' : ''}">${esc(SIGN[k])}${on && s.factId ? ' · ' + esc(s.factId) : ''}</span>`; }).join('');
   const rows = (res.facts || []).map((f) => {
     const v = ver[f.id] || {}, s = VER[v.status] || ['', 'Not checked'], r = rv[f.id];
-    return `<tr id="fact-${esc(f.id)}"><td><b>${esc(f.id)}</b></td><td>${esc(f.label)}<small>${esc(f.topic || '')}${f.as_of ? ' · as of ' + esc(f.as_of) : ''}</small></td><td>${esc(f.value)}${f.quote ? `<small>“${esc(f.quote)}”</small>` : ''}</td>
+    if (st.factEdit === f.id) return `<tr id="fact-${esc(f.id)}" class="f-edit"><td colspan="5">${factForm(f, res)}</td></tr>`;
+    const by = f.added ? ` · added by ${esc(f.added.by)}` : f.edited ? ` · edited by ${esc(f.edited.by)}` : '';
+    return `<tr id="fact-${esc(f.id)}"><td><b>${esc(f.id)}</b></td><td>${esc(f.label)}<small>${esc(f.topic || '')}${f.as_of ? ' · as of ' + esc(f.as_of) : ''}${by}</small></td><td>${esc(f.value)}${f.quote ? `<small>“${esc(f.quote)}”</small>` : ''}</td>
       <td>${link(f.source_url, f.source_title || f.source_url)}<br><span class="chip ${s[0]}" title="${esc(v.detail || '')}">${s[1]}</span>${v.inSearch ? '<span class="chip">In search results</span>' : ''}<span class="chip">${esc(f.confidence || '')} confidence</span></td>
-      <td><div class="btns flat"><button class="${r === 'ok' ? 'pri' : 'q'}" data-rev="${esc(f.id)}" data-v="ok" aria-pressed="${r === 'ok'}">${r === 'ok' ? 'Checked' : 'Mark checked'}</button><button class="${r === 'no' ? 'pri' : 'q'}" data-rev="${esc(f.id)}" data-v="no" aria-pressed="${r === 'no'}">${r === 'no' ? 'Rejected' : 'Reject'}</button></div></td></tr>`;
+      <td><div class="btns flat"><button class="${r === 'ok' ? 'pri' : 'q'}" data-rev="${esc(f.id)}" data-v="ok" aria-pressed="${r === 'ok'}">${r === 'ok' ? 'Checked' : 'Mark checked'}</button><button class="${r === 'no' ? 'pri' : 'q'}" data-rev="${esc(f.id)}" data-v="no" aria-pressed="${r === 'no'}">${r === 'no' ? 'Rejected' : 'Reject'}</button><button class="q" data-fedit="${esc(f.id)}">Edit</button></div></td></tr>`;
   }).join('');
   $('dd-out').innerHTML = `<div class="panel"><b>${esc(co.name || st.data.client.name)}</b>${co.hq ? ' · ' + esc(co.hq) : ''} · ${esc(INDN[res.industryKey] || 'Industry unclear')}<p>${esc(co.description || '')}</p></div>
     ${usageLine(D.usage)}
     <div class="figs">${met}</div><h3>Buying signals</h3><div>${sigs}</div>
     <h3>Facts and sources</h3>
     <p class="note">The server opened each source page and searched it for the quote. "Quote not on the page" can mean the page changed, loads its text with JavaScript, or the fact is wrong: check it before you rely on it.</p>
+    ${st.factEdit === 'new' ? factForm(null, res) : '<div class="btns"><button type="button" data-fedit="new">Add a fact by hand</button></div>'}
     <table class="stack"><thead><tr><th>Id</th><th>Fact</th><th>Value and quote</th><th>Source</th><th>Your check</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No facts came back.</td></tr>'}</tbody></table>
     <div class="split"><div>
       <h3>Current vendors spotted</h3>${(res.vendors || []).length ? '<ul>' + res.vendors.map((v) => `<li>${esc(v.vendor)} <small class="note">${esc(v.category)}</small>${factRef(v.factId)}</li>`).join('') + '</ul>' : '<p class="note">None found.</p>'}
@@ -639,8 +666,23 @@ function renderKB() {
   $('k-figs').innerHTML = [[K.sections.length, 'sections'], [n('cat'), 'category sections'], [n('ind'), 'industry sections'], [K.updated ? date(K.updated + 'T12:00:00') : 'n/a', 'last updated']]
     .map(([v, l]) => `<div class="fig"><b>${esc(v)}</b><span>${l}</span></div>`).join('');
   $('k-note').innerHTML = `File <code>${esc(K.file)}</code>, saved ${esc(date(K.changedAt))}. ${inl(K.intro.replace(/\n+/g, ' '))}`;
-  $('k-toc').innerHTML = `<span class="eb">Sections</span><ol>${K.sections.map((s) => `<li class="k-${esc(s.kind)}"><a href="#kb-${esc(s.id)}">${esc(s.title)}</a></li>`).join('')}</ol>`;
-  $('k-doc').innerHTML = K.sections.map((s) => `<section class="kb-sec" id="kb-${esc(s.id)}"><div class="kb-hd"><h2>${esc(s.title)}</h2><code title="Cite as">kb:${esc(s.id)}</code></div>${md(s.body)}</section>`).join('');
+  $('k-toc').innerHTML = `<span class="eb">Sections</span><ol>${K.sections.map((s) => `<li class="k-${esc(s.kind)}"><a href="#kb-${esc(s.id)}">${esc(s.title)}</a></li>`).join('')}</ol>`
+    + (K.canEdit ? '<button type="button" class="kb-add" data-kbedit="new">Add a section</button>' : '');
+  const ed = st.kbEdit;
+  $('k-doc').innerHTML = K.sections.map((s) => ed === s.id
+    ? `<section class="kb-sec editing" id="kb-${esc(s.id)}">${kbForm(s)}</section>`
+    : `<section class="kb-sec" id="kb-${esc(s.id)}"><div class="kb-hd"><h2>${esc(s.title)}</h2><span class="kb-tools"><code title="Cite as">kb:${esc(s.id)}</code>${K.canEdit ? `<button type="button" class="q" data-kbedit="${esc(s.id)}">Edit</button>` : ''}</span></div>${md(s.body)}</section>`).join('')
+    + (ed === 'new' ? `<section class="kb-sec editing" id="kb-new">${kbForm(null)}</section>` : '');
+}
+// The editing form for one section (null: a new one). The text is Markdown.
+function kbForm(s) {
+  return `<form class="kb-edit" data-kbform="${s ? esc(s.id) : 'new'}">
+    <span class="eb">${s ? `Editing kb:${esc(s.id)}` : 'New section'}</span>
+    <label for="kbf-title">Title</label><input id="kbf-title" name="title" value="${esc(s ? s.title : '')}" required>
+    <label for="kbf-body">Text</label><textarea id="kbf-body" name="body" class="code" spellcheck="true" required>${esc(s ? s.body : '')}</textarea>
+    <p class="note">Markdown: <code>### Heading</code>, <code>- list item</code>, <code>**bold**</code>, <code>[link](https://…)</code>, and <code>kb:section-id</code> to point at another section. Claude uses the new text from the next approach plan or call. The previous version is kept in <code>data/knowledge-history/</code>.</p>
+    <div class="btns"><button class="go" type="submit"><span>${s ? 'Save section' : 'Add section'}</span><span class="tile" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span></button><button type="button" class="q" data-kbcancel="1">Cancel</button></div>
+  </form>`;
 }
 function showKB(id) {
   document.querySelectorAll('#k-toc a').forEach((a) => a.setAttribute('aria-current', a.getAttribute('href') === '#kb-' + id ? 'true' : 'false'));
@@ -821,6 +863,24 @@ $('g-sugg').addEventListener('change', () => { if (st.graph && st.g) drawGraph()
 $('r-import').addEventListener('change', (e) => readJsonFile(e.target, (j, n) => saveVersion(j, 'Imported the rules file ' + n + '.', 'Imported from a file', []).catch((err) => toast(err.message))));
 $('b-import').addEventListener('change', (e) => readJsonFile(e.target, async (j, n) => { try { await api('/team-rulebook', { body: { rules: j, instruction: 'Replaced from the file ' + n + '.', summary: 'Imported from a file', diff: [] } }); toast('Team rulebook replaced'); loadTeam(); } catch (err) { toast(err.message); } }));
 
+// Forms drawn by the page: a knowledge section, and a fact edited or added by hand.
+document.addEventListener('submit', async (e) => {
+  const f = e.target, kb = f.dataset.kbform, fact = f.dataset.factform;
+  if (!kb && !fact) return;
+  e.preventDefault();
+  const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+  const v = Object.fromEntries(new FormData(f));
+  try {
+    if (kb) {
+      const out = kb === 'new' ? await api('/knowledge/sections', { body: v }) : await api('/knowledge/sections/' + kb, { method: 'PUT', body: v });
+      st.kb = out; st.kbEdit = null; renderKB(); showKB(kb === 'new' ? out.id : kb); toast('Saved. Claude uses it from the next run.');
+    } else {
+      if (fact === 'new') await api(`/clients/${st.cid}/facts`, { body: v }); else await api(`/clients/${st.cid}/facts/${fact}`, { method: 'PUT', body: v });
+      st.factEdit = null; toast(fact === 'new' ? 'Fact added' : 'Fact saved'); await loadClient(st.cid);
+    }
+  } catch (err) { toast(err.message); btn.disabled = false; }
+});
+
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   try {
@@ -839,6 +899,15 @@ document.addEventListener('click', async (e) => {
       if (row) { row.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' }); row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); }
     }
     else if (b.id === 'rel-run') checkRelations();
+    else if (d.kbedit) {
+      st.kbEdit = d.kbedit; renderKB();
+      const el = $(d.kbedit === 'new' ? 'kb-new' : 'kb-' + d.kbedit); if (el) el.scrollIntoView({ block: 'start' });
+      const ta = $('kbf-body'); if (ta) { ta.style.height = Math.min(900, Math.max(320, ta.scrollHeight + 8)) + 'px'; (d.kbedit === 'new' ? $('kbf-title') : ta).focus(); }
+    }
+    else if (d.kbcancel) { const id = st.kbEdit; st.kbEdit = null; renderKB(); if (id && id !== 'new') showKB(id); }
+    else if (d.fedit) { st.factEdit = d.fedit; renderDD(); const f = document.querySelector('form[data-factform]'); if (f) { f.scrollIntoView({ block: 'center' }); f.querySelector('input[name=label]').focus(); } }
+    else if (d.fcancel) { st.factEdit = null; renderDD(); }
+    else if (d.fdel) { b.disabled = true; await api(`/clients/${st.cid}/facts/${d.fdel}`, { method: 'DELETE' }); st.factEdit = null; toast('Fact deleted'); await loadClient(st.cid); }
     else if (b.id === 'call-end') endCall();
     else if (b.id === 'call-pill') { const C = st.call; if (C) { st.tab = 'call'; localStorage.setItem('dd-tab', 'call'); if (st.view === 'ws' && st.cid === C.clientId) renderWS(); else location.hash = 'c-' + C.clientId; } }
     else if (d.callmail) { const c = (st.data.calls || []).find((x) => x.id === d.callmail); if (c && c.summary) copy(c.summary.followUpEmail); }
