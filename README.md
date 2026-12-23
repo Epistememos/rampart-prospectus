@@ -2,6 +2,10 @@
 
 Prospect research and deal pricing for Rampart Purchasing's sales team.
 
+https://github.com/user-attachments/assets/f3516699-c950-47f4-a4be-2ddbc3780e2e
+
+
+
 ```mermaid
 flowchart LR
     A["Add a prospect"] --> B["Research<br/>Claude searches the web"]
